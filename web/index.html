@@ -12,108 +12,14 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand">
-      <img src="icon.svg" alt="" width="28" height="28">
-      <div>
-        <strong>Audit 5R &amp; GMP</strong>
-        <small>Tahap 0 · uji teknis</small>
-      </div>
-    </div>
-    <div id="userBox" class="user" hidden>
-      <span id="userName"></span>
-      <button id="logoutBtn" class="link" type="button">Keluar</button>
-    </div>
+    <button id="back" class="icon-btn" type="button" aria-label="Kembali" hidden>‹</button>
+    <h1 id="title">Audit 5R &amp; GMP</h1>
+    <button id="who" class="pill" type="button" hidden></button>
   </header>
-
-  <div id="testerBanner" class="banner tester-banner" hidden>
-    Mode tester: temuan Anda masuk ke sheet terpisah <b>Temuan Uji</b>, tidak tercampur data audit asli.
-  </div>
-
-  <div id="demoBanner" class="banner" hidden>
-    Mode demo: alamat backend belum diisi di <code>config.js</code>. Upload hanya disimulasikan di HP ini.
-  </div>
-
-  <main>
-    <!-- LOGIN -->
-    <section id="loginView" class="card" hidden>
-      <h1>Masuk</h1>
-      <p>Login dengan akun Gmail yang sudah didaftarkan Ketua Auditor.</p>
-      <div id="gBtn"></div>
-      <button id="demoLoginBtn" class="btn" type="button" hidden>Masuk mode demo</button>
-
-      <form id="testerForm" class="tester" novalidate>
-        <div class="or"><span>atau, untuk tester tanpa Gmail</span></div>
-        <label class="field">
-          <span>Nama Anda</span>
-          <input id="testerName" type="text" autocomplete="name" maxlength="40" placeholder="contoh: Budi">
-        </label>
-        <label class="field">
-          <span>Kode tester</span>
-          <input id="testerCode" type="password" autocomplete="off" autocapitalize="characters">
-        </label>
-        <button id="testerBtn" class="btn" type="submit">Masuk sebagai Tester</button>
-      </form>
-      <p id="loginMsg" class="msg" role="alert"></p>
-    </section>
-
-    <!-- FORM TEMUAN -->
-    <section id="formView" hidden>
-      <form id="temuanForm" class="card" novalidate>
-        <h1>Temuan baru</h1>
-
-        <label class="field">
-          <span>Area</span>
-          <select id="area" required></select>
-        </label>
-
-        <div class="field">
-          <span>Foto</span>
-          <label class="photo" id="photoBox">
-            <input id="photo" type="file" accept="image/*" capture="environment">
-            <img id="photoPreview" alt="Pratinjau foto" hidden>
-            <span id="photoHint" class="photo-hint">Ketuk untuk memotret</span>
-          </label>
-          <small id="photoInfo" class="hint"></small>
-        </div>
-
-        <label class="field">
-          <span>Scope</span>
-          <select id="scope" required></select>
-        </label>
-
-        <label class="field">
-          <span>Aspek</span>
-          <select id="aspek"></select>
-        </label>
-
-        <fieldset class="field">
-          <legend>Kategori temuan</legend>
-          <div id="kategori" class="seg"></div>
-        </fieldset>
-
-        <label class="field">
-          <span>Uraian</span>
-          <textarea id="uraian" rows="3" placeholder="Jelaskan kondisi yang ditemukan"></textarea>
-        </label>
-
-        <button id="uploadBtn" class="btn primary" type="submit">Upload temuan</button>
-        <p id="formMsg" class="msg" role="status"></p>
-      </form>
-
-      <section class="card">
-        <h2>Upload di sesi ini</h2>
-        <ul id="history" class="history"><li class="empty">Belum ada.</li></ul>
-      </section>
-
-      <section class="card">
-        <h2>Uji laporan Excel</h2>
-        <p>Membuat laporan dari 20 temuan terakhir dengan dua cara menaruh foto: <b>di dalam sel</b> dan
-          <b>melayang di atas sel</b>. Buka filenya di Excel dan lihat mana yang tampil rapi.</p>
-        <button id="reportBtn" class="btn" type="button">Buat &amp; unduh laporan uji (.xlsx)</button>
-        <p id="reportMsg" class="msg" role="status"></p>
-      </section>
-    </section>
-  </main>
+  <div id="banner" class="banner" hidden></div>
+  <main id="view"></main>
+  <button id="fab" class="btn primary fab" type="button" hidden></button>
+  <input id="camera" type="file" accept="image/*" capture="environment" hidden>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

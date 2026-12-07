@@ -14,7 +14,7 @@
 ## Keputusan rancangan Tahap 1 (7 Des 2026)
 
 - **Standar**: 35 scope dari `Standard_5R_dan_GMP.xlsx` (sheet Fasilitas 13, Sistem 19, SDM 3). Setiap scope punya kriteria dan **kategori standar** (5 Minor, 20 Major, 9 Serius, 1 Kritis). Sheet1 (daftar lama 39 baris) dan Sheet2 (data produksi) tidak dipakai.
-- **Kategori**: terisi otomatis dari scope; auditor **boleh mengubah** dengan alasan wajib diisi. Kategori standar tetap tercatat.
+- **Kategori**: terisi otomatis dari scope; auditor **boleh mengubah**, alasan **opsional**. Kategori standar tetap tercatat.
 - **Klasifikasi**: setiap temuan punya **scope (→ kategori GMP)** dan **satu aspek 5R** (Ringkas, Rapi, Resik, Rawat, Rajin).
 - **Poin**: per **area per bulan**. Poin Awal = 100 − (jumlah temuan × 0,5); Poin Akhir = 100 − (jumlah Not Done × 0,5). Kategori tidak membobot poin; dipakai untuk prioritas dan porsi.
 - **Sesi audit**: 1 sesi = 1 area per kunjungan.

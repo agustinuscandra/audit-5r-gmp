@@ -1,95 +1,101 @@
 /**
- * Audit 5R & GMP — Backend Tahap 0 (uji teknis)
+ * Audit 5R & GMP — Backend Tahap 1 (aplikasi audit lapangan)
  *
- * Yang dibuktikan di tahap ini:
- *   (a) beberapa auditor bisa login (Gmail) dan upload foto temuan,
- *   (b) foto disimpan privat di Google Drive lalu disalin ke dalam sel Google Sheet,
- *   (c) laporan .xlsx bisa diunduh dan fotonya tampil di Excel
- *       (diuji dua cara: foto DI DALAM sel dan foto MELAYANG di atas sel).
+ * File di project Apps Script:
+ *   Code.gs        (file ini)
+ *   Standar.gs     (35 scope awal)
+ *   appsscript.json
  *
- * Cara pasang: lihat docs/TAHAP-0-SETUP.md
+ * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md
  */
 
-const SHEET_TEMUAN = 'Temuan';
-const SHEET_TEMUAN_UJI = 'Temuan Uji';   // temuan dari login kode tester
-const SHEET_AUDITOR = 'Auditor';
-const SHEET_AREA = 'Area';
-const SHEET_SCOPE = 'Scope';
+const SH = {
+  SESI: 'Sesi', TEMUAN: 'Temuan', AUDITOR: 'Auditor', AREA: 'Area', STANDAR: 'Standar', LOG: 'Log',
+  SESI_UJI: 'Sesi Uji', TEMUAN_UJI: 'Temuan Uji'
+};
 const KATEGORI = ['Minor', 'Major', 'Serius', 'Kritis'];
-const MAX_TEMUAN_LAPORAN_UJI = 20;
+const ASPEK_5R = ['Ringkas', 'Rapi', 'Resik', 'Rawat', 'Rajin'];
+const MAX_FOTO = 4;
+const POIN_PER_TEMUAN = 0.5;
 const TESTER_SESSION_HOURS = 12;
 const TESTER_MAX_FAIL_PER_HOUR = 10;   // dihitung untuk semua perangkat bersama-sama
 
-const HEADER_TEMUAN = [
-  'ID', 'Waktu', 'Auditor', 'Area', 'Scope', 'Aspek', 'Kategori', 'Nilai',
-  'Uraian', 'Foto', 'File ID', 'Link Foto', 'Ukuran Foto', 'Client ID'
-];
-const COL = {};
-HEADER_TEMUAN.forEach(function (h, i) { COL[h] = i + 1; });
+const HEADER = {
+  SESI: ['Kode', 'Area', 'PIC', 'Auditor', 'Mulai', 'Selesai', 'Bulan', 'Status', 'Jumlah Temuan', 'UID'],
+  TEMUAN: ['Kode', 'Waktu', 'Bulan', 'Area', 'Auditor', 'Kelompok', 'Scope ID', 'Scope', 'Kategori Standar',
+    'Kategori', 'Alasan Ubah Kategori', 'Aspek 5R', 'Uraian', 'Foto 1', 'Foto 2', 'Foto 3', 'Foto 4',
+    'Jumlah Foto', 'Status', 'Diubah', 'Kode Sesi', 'UID', 'Sesi UID', 'File Foto'],
+  AUDITOR: ['Email', 'Nama', 'Peran', 'Aktif'],
+  AREA: ['Area', 'PIC', 'Aktif'],
+  STANDAR: ['ID', 'Kelompok', 'No', 'Scope', 'Kriteria', 'Kategori', 'Aktif'],
+  LOG: ['Waktu', 'Pengguna', 'Aksi', 'Kode', 'Detail']
+};
+const C = {};   // nomor kolom, contoh: C.TEMUAN['UID'] -> 22
+Object.keys(HEADER).forEach(function (k) {
+  C[k] = {};
+  HEADER[k].forEach(function (h, i) { C[k][h] = i + 1; });
+});
 
-/* ------------------------------------------------------------------ */
-/* SETUP — jalankan sekali dari editor Apps Script                     */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/* SETUP — jalankan dari editor Apps Script (aman diulang)             */
+/* ================================================================== */
 
-/**
- * Membuat Google Sheet data + folder Drive privat, mengisi contoh master,
- * dan mendaftarkan akun Anda sebagai Ketua Auditor.
- * Aman dijalankan ulang: yang sudah ada tidak dibuat dua kali.
- */
 function setup() {
   const props = PropertiesService.getScriptProperties();
   const owner = Session.getEffectiveUser().getEmail();
 
   let folderId = props.getProperty('FOLDER_ID');
   if (!folderId) {
-    const folder = DriveApp.createFolder('Audit 5R GMP - Data (privat)');
-    folderId = folder.getId();
+    folderId = DriveApp.createFolder('Audit 5R GMP - Data (privat)').getId();
     props.setProperty('FOLDER_ID', folderId);
   }
   const folder = DriveApp.getFolderById(folderId);
 
   let ssId = props.getProperty('SPREADSHEET_ID');
   if (!ssId) {
-    const ss = SpreadsheetApp.create('Audit 5R GMP - Database');
-    ssId = ss.getId();
+    ssId = SpreadsheetApp.create('Audit 5R GMP - Database').getId();
     DriveApp.getFileById(ssId).moveTo(folder);
     props.setProperty('SPREADSHEET_ID', ssId);
   }
   const ss = SpreadsheetApp.openById(ssId);
 
-  ensureSheet_(ss, SHEET_TEMUAN, HEADER_TEMUAN, function (sh) {
-    sh.setColumnWidth(COL['Foto'], 170);
-    sh.setColumnWidth(COL['Uraian'], 260);
+  // Upgrade dari Tahap 0: sheet lama diberi akhiran "Tahap0", tidak dihapus.
+  ['Temuan', 'Temuan Uji'].forEach(function (n) {
+    const old = ss.getSheetByName(n);
+    if (old && old.getRange(1, 1, 1, old.getLastColumn()).getValues()[0].indexOf('Sesi UID') < 0) {
+      old.setName(n + ' Tahap0');
+    }
   });
-  ensureSheet_(ss, SHEET_AUDITOR, ['Email', 'Nama', 'Peran', 'Aktif'], function (sh) {
+  const oldScope = ss.getSheetByName('Scope');
+  if (oldScope) oldScope.setName('Scope Tahap0');
+
+  ensureSheet_(ss, SH.SESI, HEADER.SESI);
+  ensureSheet_(ss, SH.TEMUAN, HEADER.TEMUAN, formatTemuan_);
+  ensureSheet_(ss, SH.AUDITOR, HEADER.AUDITOR, function (sh) {
     sh.appendRow([owner, 'Ketua Auditor', 'Ketua', 'Ya']);
   });
-  ensureSheet_(ss, SHEET_AREA, ['Area', 'PIC', 'Aktif'], function (sh) {
-    sh.getRange(2, 1, 3, 3).setValues([
-      ['Contoh: Gudang Bahan Baku', '', 'Ya'],
-      ['Contoh: Produksi Line 1', '', 'Ya'],
-      ['Contoh: Packing', '', 'Ya']
-    ]);
+  ensureSheet_(ss, SH.AREA, HEADER.AREA, function (sh) {
+    sh.appendRow(['Contoh: Gudang Bahan Baku', '', 'Ya']);
   });
-  ensureSheet_(ss, SHEET_SCOPE,
-    ['No', 'Scope', 'Aspek (pisahkan dengan ;)', 'Nilai Minor', 'Nilai Major', 'Nilai Serius', 'Nilai Kritis'],
-    function (sh) {
-      sh.getRange(2, 1, 3, 7).setValues([
-        [1, 'Contoh: Kebersihan lantai', 'Ringkas; Rapi; Resik', 1, 3, 5, 10],
-        [2, 'Contoh: Penyimpanan bahan', 'Label; FIFO; Kontaminasi silang', 1, 3, 5, 10],
-        [3, 'Contoh: Kebersihan personel', 'APD; Cuci tangan; Perhiasan', 1, 3, 5, 10]
-      ]);
-      sh.getRange(1, 1, 1, 7).setNote('Ganti contoh ini dengan 35 scope standar beserta nilai tetapnya.');
-    });
+  ensureSheet_(ss, SH.STANDAR, HEADER.STANDAR, function (sh) {
+    const rows = STANDAR_AWAL.map(function (r) { return r.concat(['Ya']); });
+    sh.getRange(2, 1, rows.length, HEADER.STANDAR.length).setValues(rows);
+    sh.setColumnWidth(4, 260);
+    sh.setColumnWidth(5, 420);
+    sh.getRange(2, 5, rows.length, 1).setWrap(true);
+  });
+  ensureSheet_(ss, SH.LOG, HEADER.LOG);
+  ensureSheet_(ss, SH.SESI_UJI, HEADER.SESI, tabUji_);
+  ensureSheet_(ss, SH.TEMUAN_UJI, HEADER.TEMUAN, function (sh) { formatTemuan_(sh); tabUji_(sh); });
 
-  const def = ss.getSheetByName('Sheet1') || ss.getSheetByName('Lembar1');
-  if (def && ss.getSheets().length > 1) ss.deleteSheet(def);
+  ['Sheet1', 'Lembar1'].forEach(function (n) {
+    const s = ss.getSheetByName(n);
+    if (s && ss.getSheets().length > 1) ss.deleteSheet(s);
+  });
 
-  Logger.log('Selesai.');
+  Logger.log('Selesai (Tahap 1).');
   Logger.log('Database : ' + ss.getUrl());
   Logger.log('Folder   : ' + folder.getUrl());
-  Logger.log('Ketua    : ' + owner);
-  Logger.log('Langkah berikut: isi Script Property CLIENT_ID, lalu Deploy sebagai Web app.');
 }
 
 function ensureSheet_(ss, name, header, onCreate) {
@@ -102,29 +108,42 @@ function ensureSheet_(ss, name, header, onCreate) {
   return sh;
 }
 
-/* ------------------------------------------------------------------ */
-/* WEB APP                                                             */
-/* ------------------------------------------------------------------ */
-
-function doGet() {
-  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 0 });
+function formatTemuan_(sh) {
+  for (let i = 1; i <= MAX_FOTO; i++) sh.setColumnWidth(C.TEMUAN['Foto ' + i], 150);
+  sh.setColumnWidth(C.TEMUAN['Uraian'], 260);
+  sh.setColumnWidth(C.TEMUAN['Scope'], 200);
+  sh.hideColumns(C.TEMUAN['UID'], 3);   // UID, Sesi UID, File Foto: untuk sistem
 }
 
-/**
- * Semua permintaan dari aplikasi web masuk ke sini (POST, body JSON sebagai text/plain
- * agar browser tidak mengirim preflight CORS).
- */
+function tabUji_(sh) { sh.setTabColor('#d08a00'); }
+
+/* ================================================================== */
+/* WEB APP                                                             */
+/* ================================================================== */
+
+function doGet() {
+  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 1 });
+}
+
 function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents || '{}');
     if (req.action === 'testerLogin') return json_({ ok: true, result: testerLogin_(req.data || {}) });
     const user = authenticate_(req.idToken);
+    const d = req.data || {};
+    let result;
     switch (req.action) {
-      case 'whoami': return json_({ ok: true, user: user, master: readMaster_() });
-      case 'upload': return json_({ ok: true, result: saveTemuan_(user, req.data || {}) });
-      case 'report': return json_({ ok: true, result: buildTestReport_(user) });
-      default: throw new Error('Aksi tidak dikenal: ' + req.action);
+      case 'whoami': result = { user: user, master: readMaster_(false) }; break;
+      case 'dashboard': result = dashboard_(user, d); break;
+      case 'sesiStart': result = sesiStart_(user, d); break;
+      case 'sesiClose': result = sesiClose_(user, d); break;
+      case 'temuanSave': result = temuanSave_(user, d); break;
+      case 'temuanDelete': result = temuanDelete_(user, d); break;
+      case 'adminData': requireKetua_(user); result = adminData_(); break;
+      case 'adminSave': requireKetua_(user); result = adminSave_(user, d); break;
+      default: throw new Error('Aksi tidak dikenal: ' + req.action + '. Pastikan backend sudah di-deploy versi terbaru.');
     }
+    return json_({ ok: true, result: result });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
@@ -134,14 +153,10 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 /* LOGIN                                                               */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 
-/**
- * Memeriksa ID token Google dari tombol "Login dengan Google" di aplikasi,
- * lalu mencocokkan email dengan daftar di sheet Auditor.
- */
 function authenticate_(idToken) {
   if (!idToken) throw new Error('Belum login.');
   if (String(idToken).indexOf('tst.') === 0) return verifyTesterToken_(idToken);
@@ -151,7 +166,7 @@ function authenticate_(idToken) {
   const cache = CacheService.getScriptCache();
   const key = 'tok_' + Utilities.base64EncodeWebSafe(
     Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken)).slice(0, 40);
-  let info = null;
+  let info;
   const cached = cache.get(key);
   if (cached) {
     info = JSON.parse(cached);
@@ -168,216 +183,31 @@ function authenticate_(idToken) {
   if (Number(info.exp) * 1000 < Date.now()) throw new Error('Sesi login kedaluwarsa. Silakan login ulang.');
 
   const email = String(info.email).toLowerCase();
-  const rows = sheet_(SHEET_AUDITOR).getDataRange().getValues().slice(1);
-  const row = rows.find(function (r) { return String(r[0]).trim().toLowerCase() === email; });
-  if (!row || String(row[3]).trim().toLowerCase() !== 'ya') {
+  const row = values_(SH.AUDITOR).find(function (r) { return String(r[0]).trim().toLowerCase() === email; });
+  if (!row || !isYa_(row[3])) {
     throw new Error('Akun ' + email + ' belum terdaftar sebagai auditor aktif. Hubungi Ketua Auditor.');
   }
-  return { email: email, name: row[1] || info.name || email, role: row[2] || 'Auditor' };
+  return { email: email, name: String(row[1] || info.name || email), role: String(row[2] || 'Auditor') };
 }
 
-/* ------------------------------------------------------------------ */
-/* DATA                                                                */
-/* ------------------------------------------------------------------ */
-
-function sheet_(name) {
-  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  if (!id) throw new Error('Server belum disetup: jalankan fungsi setup() dulu.');
-  const sh = SpreadsheetApp.openById(id).getSheetByName(name);
-  if (!sh) throw new Error('Sheet "' + name + '" tidak ditemukan.');
-  return sh;
+function requireKetua_(user) {
+  if (user.role !== 'Ketua') throw new Error('Menu ini khusus Ketua Auditor.');
 }
 
-function readMaster_() {
-  const areas = sheet_(SHEET_AREA).getDataRange().getValues().slice(1)
-    .filter(function (r) { return r[0] && String(r[2]).trim().toLowerCase() !== 'tidak'; })
-    .map(function (r) { return { nama: String(r[0]), pic: String(r[1] || '') }; });
-  const scopes = sheet_(SHEET_SCOPE).getDataRange().getValues().slice(1)
-    .filter(function (r) { return r[1]; })
-    .map(function (r) {
-      return {
-        no: r[0], nama: String(r[1]),
-        aspek: String(r[2] || '').split(';').map(function (s) { return s.trim(); }).filter(String),
-        nilai: { Minor: Number(r[3]) || 0, Major: Number(r[4]) || 0, Serius: Number(r[5]) || 0, Kritis: Number(r[6]) || 0 }
-      };
-    });
-  return { areas: areas, scopes: scopes, kategori: KATEGORI };
-}
-
-function saveTemuan_(user, d) {
-  ['area', 'scope', 'kategori', 'photo'].forEach(function (k) {
-    if (!d[k]) throw new Error('Data belum lengkap: ' + k);
-  });
-  if (KATEGORI.indexOf(d.kategori) < 0) throw new Error('Kategori tidak valid.');
-  const m = /^data:image\/jpeg;base64,(.+)$/.exec(d.photo);
-  if (!m) throw new Error('Format foto harus JPEG.');
-
-  const master = readMaster_();
-  const scope = master.scopes.find(function (s) { return s.nama === d.scope; });
-  if (!scope) throw new Error('Scope tidak dikenal: ' + d.scope);
-  const nilai = scope.nilai[d.kategori];
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const sh = temuanSheet_(user);
-    // Cegah data ganda kalau HP mengirim ulang upload yang sama.
-    if (d.clientId) {
-      const found = sh.getRange(1, COL['Client ID'], sh.getLastRow(), 1)
-        .createTextFinder(d.clientId).matchEntireCell(true).findNext();
-      if (found) {
-        const id = sh.getRange(found.getRow(), COL['ID']).getValue();
-        return { id: id, duplikat: true };
-      }
-    }
-
-    const tz = Session.getScriptTimeZone();
-    const now = new Date();
-    const id = 'T' + Utilities.formatDate(now, tz, 'yyMMdd-HHmmss') + '-' +
-      Math.random().toString(36).slice(2, 5).toUpperCase();
-
-    const blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg',
-      safeName_(id + '_' + d.area + '_' + d.scope) + '.jpg');
-    const file = monthFolder_(now, user.tester).createFile(blob);
-
-    sh.appendRow([
-      id, now, user.tester ? user.name : user.email, d.area, d.scope, d.aspek || '', d.kategori, nilai,
-      d.uraian || '', '', file.getId(), file.getUrl(),
-      (d.width && d.height) ? d.width + 'x' + d.height : '', d.clientId || ''
-    ]);
-    const row = sh.getLastRow();
-    sh.getRange(row, COL['Foto']).setValue(cellImage_(d.photo, id));
-    sh.setRowHeight(row, 120);
-    return { id: id, nilai: nilai, duplikat: false };
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function monthFolder_(date, tester) {
-  const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
-  const name = (tester ? 'Foto Uji Tester ' : 'Foto ') + Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM');
-  const it = root.getFoldersByName(name);
-  return it.hasNext() ? it.next() : root.createFolder(name);
-}
-
-function safeName_(s) {
-  return String(s).replace(/[^\w\-]+/g, '_').slice(0, 80);
-}
-
-function cellImage_(dataUrl, title) {
-  return SpreadsheetApp.newCellImage().setSourceUrl(dataUrl).setAltTextTitle(title).build();
-}
-
-/* ------------------------------------------------------------------ */
-/* LAPORAN UJI (.xlsx)                                                 */
-/* ------------------------------------------------------------------ */
-
-/**
- * Membuat file laporan uji berisi temuan terbaru dalam dua sheet:
- *   - "Foto di Sel"     : foto ditanam di dalam sel
- *   - "Foto Melayang"   : foto diletakkan di atas sel
- * lalu mengirimkannya ke aplikasi sebagai .xlsx.
- */
-function buildTestReport_(user) {
-  const src = temuanSheet_(user);
-  const judul = user.tester ? 'Laporan Uji Tester' : 'Laporan Uji Tahap 0';
-  const last = src.getLastRow();
-  if (last < 2) throw new Error('Belum ada temuan untuk dibuatkan laporan.');
-  const first = Math.max(2, last - MAX_TEMUAN_LAPORAN_UJI + 1);
-  const rows = src.getRange(first, 1, last - first + 1, HEADER_TEMUAN.length).getValues();
-
-  const tz = Session.getScriptTimeZone();
-  const stamp = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HHmm');
-  const rep = SpreadsheetApp.create(judul + ' - ' + stamp);
-  const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
-  DriveApp.getFileById(rep.getId()).moveTo(root);
-
-  const head = ['No', 'ID', 'Waktu', 'Auditor', 'Area', 'Scope', 'Aspek', 'Kategori', 'Nilai', 'Uraian', 'Foto'];
-  const fotoCol = head.length;
-  const s1 = rep.getSheets()[0].setName('Foto di Sel');
-  const s2 = rep.insertSheet('Foto Melayang');
-
-  [s1, s2].forEach(function (s) {
-    s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef6');
-    s.setFrozenRows(1);
-    s.setColumnWidth(fotoCol, 170);
-    s.setColumnWidth(10, 260);
-  });
-
-  rows.forEach(function (r, i) {
-    const out = [i + 1, r[COL['ID'] - 1], Utilities.formatDate(new Date(r[COL['Waktu'] - 1]), tz, 'dd-MM-yyyy HH:mm'),
-      r[COL['Auditor'] - 1], r[COL['Area'] - 1], r[COL['Scope'] - 1], r[COL['Aspek'] - 1],
-      r[COL['Kategori'] - 1], r[COL['Nilai'] - 1], r[COL['Uraian'] - 1], ''];
-    const rowNo = i + 2;
-    const blob = DriveApp.getFileById(r[COL['File ID'] - 1]).getBlob();
-
-    // Sheet 1: foto di dalam sel
-    s1.getRange(rowNo, 1, 1, out.length).setValues([out]);
-    s1.getRange(rowNo, fotoCol).setValue(
-      cellImage_('data:image/jpeg;base64,' + Utilities.base64Encode(blob.getBytes()), String(out[1])));
-    s1.setRowHeight(rowNo, 120);
-
-    // Sheet 2: foto melayang di atas sel
-    s2.getRange(rowNo, 1, 1, out.length).setValues([out]);
-    s2.setRowHeight(rowNo, 120);
-    const size = fitSize_(r[COL['Ukuran Foto'] - 1], 160, 112);
-    s2.insertImage(blob, fotoCol, rowNo, 4, 4).setWidth(size.w).setHeight(size.h);
-  });
-
-  [s1, s2].forEach(function (s) {
-    s.getRange(2, 1, rows.length, head.length).setVerticalAlignment('middle').setWrap(true);
-  });
-  SpreadsheetApp.flush();
-
-  const res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + rep.getId() + '/export?format=xlsx', {
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-    muteHttpExceptions: true
-  });
-  if (res.getResponseCode() !== 200) throw new Error('Gagal mengekspor .xlsx (kode ' + res.getResponseCode() + ').');
-
-  return {
-    fileName: judul + ' - ' + stamp + '.xlsx',
-    base64: Utilities.base64Encode(res.getBlob().getBytes()),
-    jumlah: rows.length,
-    sheetUrl: user.role === 'Ketua' ? rep.getUrl() : ''
-  };
-}
-
-function fitSize_(wxh, maxW, maxH) {
-  const m = /^(\d+)x(\d+)$/.exec(String(wxh || ''));
-  const w = m ? Number(m[1]) : 4, h = m ? Number(m[2]) : 3;
-  const k = Math.min(maxW / w, maxH / h);
-  return { w: Math.round(w * k), h: Math.round(h * k) };
-}
-
-/* ------------------------------------------------------------------ */
-/* LOGIN TESTER (tanpa Gmail)                                          */
-/* ------------------------------------------------------------------ */
-/*
- * Aktif hanya bila Script Property TESTER_CODE diisi. Mengosongkan atau
- * mengganti TESTER_CODE langsung membatalkan semua sesi tester yang berjalan.
- * Temuan tester masuk ke sheet "Temuan Uji" dan subfolder "Foto Uji Tester ...".
- */
+/* ---- Login tester (tanpa Gmail). Aktif bila Script Property TESTER_CODE diisi. ---- */
 
 function testerLogin_(d) {
   const code = PropertiesService.getScriptProperties().getProperty('TESTER_CODE');
   if (!code) throw new Error('Login tester sedang tidak aktif.');
-
   const cache = CacheService.getScriptCache();
   const fails = Number(cache.get('tester_fail') || 0);
-  if (fails >= TESTER_MAX_FAIL_PER_HOUR) {
-    throw new Error('Terlalu banyak percobaan kode yang salah. Coba lagi dalam 1 jam.');
-  }
-
+  if (fails >= TESTER_MAX_FAIL_PER_HOUR) throw new Error('Terlalu banyak percobaan kode yang salah. Coba lagi dalam 1 jam.');
   const name = String(d.name || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40);
   if (!name) throw new Error('Isi nama Anda dulu.');
-
   if (String(d.code || '').trim() !== code) {
     cache.put('tester_fail', String(fails + 1), 3600);
     throw new Error('Kode tester salah.');
   }
-
   const exp = Math.floor(Date.now() / 1000) + TESTER_SESSION_HOURS * 3600;
   const payload = Utilities.base64EncodeWebSafe(JSON.stringify({ name: name, exp: exp }), Utilities.Charset.UTF_8);
   return { token: 'tst.' + payload + '.' + testerSign_(payload, code), name: name, exp: exp };
@@ -387,15 +217,12 @@ function verifyTesterToken_(token) {
   const code = PropertiesService.getScriptProperties().getProperty('TESTER_CODE');
   if (!code) throw new Error('Login tester sudah dimatikan. Silakan login ulang.');
   const parts = String(token).split('.');
-  if (parts.length !== 3 || testerSign_(parts[1], code) !== parts[2]) {
-    throw new Error('Sesi tester tidak valid. Silakan login ulang.');
-  }
+  if (parts.length !== 3 || testerSign_(parts[1], code) !== parts[2]) throw new Error('Sesi tester tidak valid. Silakan login ulang.');
   const info = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[1])).getDataAsString('UTF-8'));
   if (Number(info.exp) * 1000 < Date.now()) throw new Error('Sesi tester kedaluwarsa. Silakan login ulang.');
   return { email: 'tester', name: 'Tester: ' + info.name, role: 'Tester', tester: true };
 }
 
-/** Tanda tangan sesi; kuncinya ikut kode tester, jadi ganti kode = semua sesi lama batal. */
 function testerSign_(payload, code) {
   const props = PropertiesService.getScriptProperties();
   let secret = props.getProperty('SESSION_SECRET');
@@ -403,16 +230,306 @@ function testerSign_(payload, code) {
     secret = Utilities.getUuid() + Utilities.getUuid();
     props.setProperty('SESSION_SECRET', secret);
   }
-  const sig = Utilities.computeHmacSha256Signature(payload, secret + '|' + code);
-  return Utilities.base64EncodeWebSafe(sig);
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, secret + '|' + code));
 }
 
-function temuanSheet_(user) {
-  if (!user.tester) return sheet_(SHEET_TEMUAN);
-  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
-  return ensureSheet_(ss, SHEET_TEMUAN_UJI, HEADER_TEMUAN, function (sh) {
-    sh.setColumnWidth(COL['Foto'], 170);
-    sh.setColumnWidth(COL['Uraian'], 260);
-    sh.setTabColor('#d08a00');
+/* ================================================================== */
+/* DATA DASAR                                                          */
+/* ================================================================== */
+
+function ss_() {
+  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) throw new Error('Server belum disetup: jalankan fungsi setup() dulu.');
+  return SpreadsheetApp.openById(id);
+}
+
+function sheet_(name) {
+  const sh = ss_().getSheetByName(name);
+  if (!sh) throw new Error('Sheet "' + name + '" tidak ditemukan. Jalankan setup() lagi.');
+  return sh;
+}
+
+function values_(name) { return sheet_(name).getDataRange().getValues().slice(1); }
+function isYa_(v) { return String(v).trim().toLowerCase() === 'ya'; }
+function sesiSheet_(user) { return sheet_(user.tester ? SH.SESI_UJI : SH.SESI); }
+function temuanSheet_(user) { return sheet_(user.tester ? SH.TEMUAN_UJI : SH.TEMUAN); }
+function fmt_(d, p) { return Utilities.formatDate(d, Session.getScriptTimeZone(), p); }
+/** Bulan disimpan sebagai teks "2026-12" (tanda ' mencegah Sheets mengubahnya jadi tanggal). */
+function bulanText_(d) { return "'" + fmt_(d, 'yyyy-MM'); }
+function bulanOf_(v) { return v instanceof Date ? fmt_(v, 'yyyy-MM') : String(v).replace(/^'/, ''); }
+
+function readMaster_(all) {
+  const areas = values_(SH.AREA).filter(function (r) { return r[0] && (all || isYa_(r[2])); })
+    .map(function (r) { return { nama: String(r[0]), pic: String(r[1] || ''), aktif: isYa_(r[2]) }; });
+  const standar = values_(SH.STANDAR).filter(function (r) { return r[0] && (all || isYa_(r[6])); })
+    .map(function (r) {
+      return { id: String(r[0]), kelompok: String(r[1]), no: r[2], scope: String(r[3]),
+        kriteria: String(r[4] || ''), kategori: String(r[5]), aktif: isYa_(r[6]) };
+    });
+  return { areas: areas, standar: standar, kategori: KATEGORI, aspek: ASPEK_5R, maxFoto: MAX_FOTO };
+}
+
+/** Nomor baris dari nilai unik di satu kolom (0 bila tidak ada). */
+function findRow_(sh, col, value) {
+  if (!value || sh.getLastRow() < 2) return 0;
+  const f = sh.getRange(2, col, sh.getLastRow() - 1, 1).createTextFinder(String(value)).matchEntireCell(true).findNext();
+  return f ? f.getRow() : 0;
+}
+
+function log_(user, aksi, kode, detail) {
+  if (user.tester) return;
+  sheet_(SH.LOG).appendRow([new Date(), user.email, aksi, kode || '', detail || '']);
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function parseTime_(iso) {
+  const t = iso ? new Date(iso) : new Date();
+  if (isNaN(t.getTime())) return new Date();
+  return t.getTime() > Date.now() + 86400000 ? new Date() : t;   // jam HP ngawur: pakai jam server
+}
+
+function kode_(prefix, t) {
+  return prefix + fmt_(t, 'yyMMdd-HHmm') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase();
+}
+
+/* ================================================================== */
+/* SESI AUDIT (1 sesi = 1 area per kunjungan)                          */
+/* ================================================================== */
+
+function sesiStart_(user, d) {
+  if (!d.uid || !d.area) throw new Error('Data sesi belum lengkap.');
+  const area = readMaster_(true).areas.find(function (a) { return a.nama === d.area; });
+  if (!area) throw new Error('Area tidak dikenal: ' + d.area);
+  return withLock_(function () {
+    const sh = sesiSheet_(user);
+    const row = findRow_(sh, C.SESI['UID'], d.uid);
+    if (row) return { kode: sh.getRange(row, C.SESI['Kode']).getValue() };
+    const t = parseTime_(d.mulai);
+    const kode = kode_('S', t);
+    sh.appendRow([kode, area.nama, area.pic, user.tester ? user.name : user.email, t, '', bulanText_(t),
+      'Berjalan', 0, d.uid]);
+    return { kode: kode };
   });
+}
+
+function sesiClose_(user, d) {
+  return withLock_(function () {
+    const sh = sesiSheet_(user);
+    const row = findRow_(sh, C.SESI['UID'], d.uid);
+    if (!row) throw new Error('Sesi tidak ditemukan di server.');
+    sh.getRange(row, C.SESI['Selesai']).setValue(parseTime_(d.selesai));
+    sh.getRange(row, C.SESI['Status']).setValue('Selesai');
+    updateJumlah_(user, d.uid);
+    return { ok: true };
+  });
+}
+
+function updateJumlah_(user, sesiUid) {
+  const sh = sesiSheet_(user);
+  const row = findRow_(sh, C.SESI['UID'], sesiUid);
+  if (!row) return;
+  const tm = temuanSheet_(user);
+  const n = tm.getLastRow() < 2 ? 0 : tm.getRange(2, C.TEMUAN['Sesi UID'], tm.getLastRow() - 1, 1)
+    .createTextFinder(sesiUid).matchEntireCell(true).findAll().length;
+  sh.getRange(row, C.SESI['Jumlah Temuan']).setValue(n);
+}
+
+/* ================================================================== */
+/* TEMUAN                                                              */
+/* ================================================================== */
+
+/**
+ * Simpan temuan baru atau perubahan temuan (kunci: UID dari HP).
+ * d.photos: [{id, dataUrl?}] — dataUrl hanya dikirim untuk foto yang belum pernah diupload.
+ */
+function temuanSave_(user, d) {
+  if (!d.uid || !d.sesiUid) throw new Error('Data temuan belum lengkap.');
+  if (ASPEK_5R.indexOf(d.aspek) < 0) throw new Error('Aspek 5R belum dipilih.');
+  if (KATEGORI.indexOf(d.kategori) < 0) throw new Error('Kategori tidak valid.');
+  const photos = (d.photos || []).slice(0, MAX_FOTO);
+  if (!photos.length) throw new Error('Minimal 1 foto.');
+  const sc = readMaster_(true).standar.find(function (s) { return s.id === d.scopeId; });
+  if (!sc) throw new Error('Scope tidak dikenal: ' + d.scopeId);
+
+  return withLock_(function () {
+    const ssh = sesiSheet_(user);
+    const sRow = findRow_(ssh, C.SESI['UID'], d.sesiUid);
+    if (!sRow) throw new Error('Sesi temuan belum tercatat di server.');
+    const sesi = ssh.getRange(sRow, 1, 1, HEADER.SESI.length).getValues()[0];
+    const area = sesi[C.SESI['Area'] - 1];
+
+    const sh = temuanSheet_(user);
+    let row = findRow_(sh, C.TEMUAN['UID'], d.uid);
+    const isNew = !row;
+    const t = parseTime_(d.waktu);
+
+    // Foto: simpan yang baru ke Drive (privat), buang yang dihapus auditor.
+    const oldFiles = isNew ? {} : JSON.parse(sh.getRange(row, C.TEMUAN['File Foto']).getValue() || '{}');
+    const files = {};
+    const dataUrls = [];
+    photos.forEach(function (p, i) {
+      let fileId = oldFiles[p.id];
+      if (!fileId) {
+        const m = /^data:image\/jpeg;base64,(.+)$/.exec(p.dataUrl || '');
+        if (!m) throw new Error('Foto belum terkirim lengkap, akan dicoba ulang.');
+        const blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg',
+          safeName_(fmt_(t, 'yyMMdd-HHmmss') + '_' + area + '_' + sc.id + '_' + (i + 1)) + '.jpg');
+        fileId = monthFolder_(t, user.tester).createFile(blob).getId();
+      }
+      dataUrls.push(p.dataUrl || null);
+      files[p.id] = fileId;
+    });
+    Object.keys(oldFiles).forEach(function (pid) {
+      if (!files[pid]) trash_(oldFiles[pid]);
+    });
+
+    if (isNew) {
+      sh.appendRow([kode_('T', t)]);
+      row = sh.getLastRow();
+    }
+    const cur = sh.getRange(row, 1, 1, HEADER.TEMUAN.length).getValues()[0];
+    const kode = cur[0];
+    const vals = [kode, t, bulanText_(t), area, user.tester ? user.name : user.email,
+      sc.kelompok, sc.id, sc.scope, sc.kategori, d.kategori, d.kategori === sc.kategori ? '' : String(d.alasan || ''),
+      d.aspek, String(d.uraian || '')];
+    const after = [photos.length, isNew ? 'Open' : cur[C.TEMUAN['Status'] - 1], isNew ? '' : new Date(),
+      sesi[C.SESI['Kode'] - 1], d.uid, d.sesiUid, JSON.stringify(files)];
+    const f1 = C.TEMUAN['Foto 1'];
+    sh.getRange(row, 1, 1, vals.length).setValues([vals]);
+    sh.getRange(row, f1 + MAX_FOTO, 1, after.length).setValues([after]);
+
+    // Foto di dalam sel: tulis ulang hanya bila susunan foto berubah.
+    const order = photos.map(function (p) { return p.id; });
+    if (isNew || JSON.stringify(Object.keys(oldFiles)) !== JSON.stringify(order)) {
+      for (let i = 0; i < MAX_FOTO; i++) {
+        const cell = sh.getRange(row, f1 + i);
+        if (i >= photos.length) { cell.clearContent(); continue; }
+        const url = dataUrls[i] || ('data:image/jpeg;base64,' +
+          Utilities.base64Encode(DriveApp.getFileById(files[order[i]]).getBlob().getBytes()));
+        cell.setValue(SpreadsheetApp.newCellImage().setSourceUrl(url).setAltTextTitle(kode + ' foto ' + (i + 1)).build());
+      }
+      sh.setRowHeight(row, 110);
+    }
+
+    updateJumlah_(user, d.sesiUid);
+    if (!isNew) log_(user, 'Edit temuan', kode, area + ' · ' + sc.scope + ' · ' + d.kategori);
+    return { kode: kode, photoIds: order };
+  });
+}
+
+function temuanDelete_(user, d) {
+  return withLock_(function () {
+    const sh = temuanSheet_(user);
+    const row = findRow_(sh, C.TEMUAN['UID'], d.uid);
+    if (!row) return { ok: true, sudahTidakAda: true };
+    const r = sh.getRange(row, 1, 1, HEADER.TEMUAN.length).getValues()[0];
+    const files = JSON.parse(r[C.TEMUAN['File Foto'] - 1] || '{}');
+    Object.keys(files).forEach(function (k) { trash_(files[k]); });
+    sh.deleteRow(row);
+    updateJumlah_(user, r[C.TEMUAN['Sesi UID'] - 1]);
+    log_(user, 'Hapus temuan', r[0], [r[C.TEMUAN['Area'] - 1], r[C.TEMUAN['Scope'] - 1],
+      r[C.TEMUAN['Kategori'] - 1], r[C.TEMUAN['Uraian'] - 1]].join(' · '));
+    return { ok: true };
+  });
+}
+
+function trash_(fileId) {
+  try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { /* sudah tidak ada */ }
+}
+
+function monthFolder_(date, tester) {
+  const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
+  const name = (tester ? 'Foto Uji Tester ' : 'Foto ') + fmt_(date, 'yyyy-MM');
+  const it = root.getFoldersByName(name);
+  return it.hasNext() ? it.next() : root.createFolder(name);
+}
+
+function safeName_(s) { return String(s).replace(/[^\w\-]+/g, '_').slice(0, 90); }
+
+/* ================================================================== */
+/* POIN AREA PER BULAN: 100 − (jumlah temuan × 0,5)                    */
+/* ================================================================== */
+
+function dashboard_(user, d) {
+  const bulan = /^\d{4}-\d{2}$/.test(d.bulan || '') ? d.bulan : fmt_(new Date(), 'yyyy-MM');
+  const count = {};
+  const sh = temuanSheet_(user);
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, C.TEMUAN['Area']).getValues().forEach(function (r) {
+      if (bulanOf_(r[C.TEMUAN['Bulan'] - 1]) !== bulan) return;
+      const a = r[C.TEMUAN['Area'] - 1];
+      count[a] = (count[a] || 0) + 1;
+    });
+  }
+  const areas = readMaster_(false).areas.map(function (a) {
+    const n = count[a.nama] || 0;
+    return { nama: a.nama, pic: a.pic, temuan: n, poin: 100 - n * POIN_PER_TEMUAN };
+  });
+  return { bulan: bulan, areas: areas };
+}
+
+/* ================================================================== */
+/* MENU KETUA                                                          */
+/* ================================================================== */
+
+function adminData_() {
+  const auditors = values_(SH.AUDITOR).filter(function (r) { return r[0]; }).map(function (r) {
+    return { email: String(r[0]).trim(), nama: String(r[1] || ''), peran: String(r[2] || 'Auditor'), aktif: isYa_(r[3]) };
+  });
+  const m = readMaster_(true);
+  return { auditors: auditors, areas: m.areas, standar: m.standar };
+}
+
+/** d.type: 'auditor' | 'area' | 'standar'; d.key: kunci lama (kosong = data baru); d.v: isian. */
+function adminSave_(user, d) {
+  const v = d.v || {};
+  const ya = function (b) { return b ? 'Ya' : 'Tidak'; };
+  return withLock_(function () {
+    if (d.type === 'auditor') {
+      const email = String(v.email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Email tidak valid.');
+      if (['Ketua', 'Auditor'].indexOf(v.peran) < 0) throw new Error('Peran tidak valid.');
+      if (d.key && String(d.key).toLowerCase() === user.email && (email !== user.email || !v.aktif || v.peran !== 'Ketua')) {
+        throw new Error('Akun Anda sendiri tidak bisa diubah email, peran, atau status aktifnya.');
+      }
+      upsert_(SH.AUDITOR, d.key, [email, String(v.nama || '').trim(), v.peran, ya(v.aktif)],
+        function (k) { return String(k).trim().toLowerCase(); });
+    } else if (d.type === 'area') {
+      const nama = String(v.nama || '').trim();
+      if (!nama) throw new Error('Nama area wajib diisi.');
+      if (d.key && d.key !== nama) throw new Error('Nama area tidak bisa diganti karena dipakai di data temuan. Nonaktifkan lalu buat area baru.');
+      upsert_(SH.AREA, d.key, [nama, String(v.pic || '').trim(), ya(v.aktif)],
+        function (k) { return String(k).trim(); });
+    } else if (d.type === 'standar') {
+      if (KATEGORI.indexOf(v.kategori) < 0) throw new Error('Kategori tidak valid.');
+      const scope = String(v.scope || '').trim();
+      if (!scope) throw new Error('Nama scope wajib diisi.');
+      const sh = sheet_(SH.STANDAR);
+      const row = findRow_(sh, 1, d.key);
+      if (!row) throw new Error('Scope tidak ditemukan.');
+      sh.getRange(row, 4, 1, 4).setValues([[scope, String(v.kriteria || ''), v.kategori, ya(v.aktif)]]);
+    } else {
+      throw new Error('Jenis data tidak dikenal.');
+    }
+    log_(user, 'Ubah ' + d.type, d.key || '(baru)', JSON.stringify(v).slice(0, 400));
+    return adminData_();
+  });
+}
+
+/** Tambah (key kosong) atau ubah baris berdasarkan kolom pertama. */
+function upsert_(name, key, rowValues, norm) {
+  const sh = sheet_(name);
+  const keys = sh.getDataRange().getValues().map(function (r) { return norm(r[0]); });
+  const newKey = norm(rowValues[0]);
+  const at = key ? keys.indexOf(norm(key)) : -1;
+  const clash = keys.findIndex(function (k, i) { return i > 0 && k === newKey && i !== at; });
+  if (clash > 0) throw new Error('"' + rowValues[0] + '" sudah ada.');
+  if (!key) { sh.appendRow(rowValues); return; }
+  if (at < 1) throw new Error('Data tidak ditemukan.');
+  sh.getRange(at + 1, 1, 1, rowValues.length).setValues([rowValues]);
 }

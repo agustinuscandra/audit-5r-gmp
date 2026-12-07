@@ -1,6 +1,6 @@
 // Service worker sederhana: simpan kerangka aplikasi agar cepat dibuka di lapangan.
 // Permintaan ke server (Apps Script, Google) tidak pernah disimpan.
-const CACHE = 'audit5r-v3';
+const CACHE = 'audit5r-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

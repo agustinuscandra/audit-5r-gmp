@@ -2,7 +2,7 @@
 
 Aplikasi lapangan untuk audit 5R dan GMP: auditor memotret temuan di HP, memilih area, scope, aspek dan kategori, lalu data serta foto langsung masuk ke Google Sheet dan Google Drive. Ini menggantikan pengkategorian foto manual ke Excel.
 
-**Status: Tahap 0 (uji teknis) selesai.** Login multi-auditor, login tester tanpa Gmail, foto privat → Sheet, dan foto di Excel (di sel maupun melayang) sudah lolos uji di HP Android. Berikutnya: rancangan Tahap 1. Lihat [docs/RENCANA.md](docs/RENCANA.md) untuk rencana lengkap.
+**Status: Tahap 1 (aplikasi audit lapangan) siap diuji.** Panduan upgrade & uji: [docs/TAHAP-1-SETUP.md](docs/TAHAP-1-SETUP.md). Rencana lengkap: [docs/RENCANA.md](docs/RENCANA.md).
 
 ## Isi repo
 
@@ -10,10 +10,9 @@ Aplikasi lapangan untuk audit 5R dan GMP: auditor memotret temuan di HP, memilih
 |---|---|
 | `web/` | Aplikasi web (PWA) yang dibuka di HP; disajikan oleh Cloudflare |
 | `web/config.js` | Client ID Google dan alamat backend; **diisi saat setup** |
-| `apps-script/` | Kode server untuk Google Apps Script |
-| `docs/TAHAP-0-SETUP.md` | Langkah setup Cloudflare, Google Cloud, Apps Script, dan daftar uji |
+| `apps-script/` | Kode server Google Apps Script (`Code.gs`, `Standar.gs` berisi 35 scope) |
+| `docs/TAHAP-0-SETUP.md` | Setup awal Cloudflare, Google Cloud, Apps Script |
+| `docs/TAHAP-1-SETUP.md` | Upgrade ke Tahap 1 dan daftar uji |
+| `web/mockup/` | Mockup layar Tahap 1 (disetujui) |
 | `wrangler.jsonc` | Konfigurasi deploy Cloudflare |
 
-## Mode demo
-
-Selama `BACKEND_URL` di `web/config.js` masih kosong, aplikasi berjalan dalam mode demo: tampilan, kamera, kompres foto, dan form bisa dicoba, tetapi upload hanya disimulasikan.
