@@ -2,7 +2,7 @@
 
 Aplikasi lapangan untuk audit 5R dan GMP: auditor memotret temuan di HP, memilih area, scope, aspek dan kategori, lalu data serta foto langsung masuk ke Google Sheet dan Google Drive. Ini menggantikan pengkategorian foto manual ke Excel.
 
-**Status: Tahap 0 (uji teknis).** Lihat [docs/RENCANA.md](docs/RENCANA.md) untuk rencana lengkap.
+**Status: Tahap 0 (uji teknis) selesai.** Login multi-auditor, login tester tanpa Gmail, foto privat → Sheet, dan foto di Excel (di sel maupun melayang) sudah lolos uji di HP Android. Berikutnya: rancangan Tahap 1. Lihat [docs/RENCANA.md](docs/RENCANA.md) untuk rencana lengkap.
 
 ## Isi repo
 
