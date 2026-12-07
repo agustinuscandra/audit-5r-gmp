@@ -66,6 +66,21 @@ Di Google Sheet **Audit 5R GMP - Database**:
 
 ---
 
+## F. (Opsional) Login tester tanpa Gmail
+
+Untuk orang yang ingin mencoba aplikasi tanpa akun Gmail.
+
+1. Apps Script → **Project Settings → Script Properties → Add script property**:
+   `TESTER_CODE` = kode pilihan Anda, misalnya `UJI-5R-2026`.
+2. Bagikan alamat aplikasi + kode itu ke tester. Di layar login mereka mengisi **Nama** dan **Kode tester**.
+
+Aturan:
+- Temuan tester masuk ke sheet **Temuan Uji** (tab oranye) dan subfolder **Foto Uji Tester YYYY-MM**, terpisah dari data audit asli. Kolom Auditor berisi `Tester: <nama>`.
+- Laporan uji yang diunduh tester hanya berisi temuan tester.
+- Sesi tester berlaku 12 jam.
+- **Mematikan**: hapus `TESTER_CODE`. **Ganti kode**: ubah nilainya. Keduanya langsung membatalkan semua sesi tester yang sedang berjalan.
+- Setelah 10 kali salah kode dalam 1 jam (dari perangkat mana pun), login tester dikunci 1 jam.
+
 ## Daftar uji di HP Android
 
 | # | Uji | Hasil yang diharapkan |

@@ -46,11 +46,11 @@ p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.45; }
 
 .field { display: grid; gap: 6px; margin: 0 0 14px; border: 0; padding: 0; min-width: 0; }
 .field > span, .field legend { font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; }
-select, textarea {
+input[type="text"], input[type="password"], select, textarea {
   width: 100%; font: inherit; font-size: 16px; color: var(--ink);
   border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; background: #fff;
 }
-select:focus, textarea:focus, .photo:focus-within { outline: 2px solid var(--navy-2); outline-offset: 1px; }
+input:focus, select:focus, textarea:focus, .photo:focus-within { outline: 2px solid var(--navy-2); outline-offset: 1px; }
 .hint { color: var(--muted); font-size: 12px; min-height: 1em; }
 
 .photo {
@@ -89,6 +89,10 @@ select:focus, textarea:focus, .photo:focus-within { outline: 2px solid var(--nav
 .btn.primary { background: var(--navy); color: #fff; }
 .btn:disabled { opacity: .55; cursor: wait; }
 #demoLoginBtn { margin-top: 10px; }
+.tester { margin-top: 18px; }
+.or { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.tester-banner { background: #e8f1fa; color: #0f3d5e; border-bottom-color: #c9dcee; }
 
 .msg { margin: 10px 0 0; min-height: 1.2em; font-size: 14px; }
 .msg.ok { color: var(--ok); }

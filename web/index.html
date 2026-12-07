@@ -25,6 +25,10 @@
     </div>
   </header>
 
+  <div id="testerBanner" class="banner tester-banner" hidden>
+    Mode tester: temuan Anda masuk ke sheet terpisah <b>Temuan Uji</b>, tidak tercampur data audit asli.
+  </div>
+
   <div id="demoBanner" class="banner" hidden>
     Mode demo: alamat backend belum diisi di <code>config.js</code>. Upload hanya disimulasikan di HP ini.
   </div>
@@ -36,6 +40,19 @@
       <p>Login dengan akun Gmail yang sudah didaftarkan Ketua Auditor.</p>
       <div id="gBtn"></div>
       <button id="demoLoginBtn" class="btn" type="button" hidden>Masuk mode demo</button>
+
+      <form id="testerForm" class="tester" novalidate>
+        <div class="or"><span>atau, untuk tester tanpa Gmail</span></div>
+        <label class="field">
+          <span>Nama Anda</span>
+          <input id="testerName" type="text" autocomplete="name" maxlength="40" placeholder="contoh: Budi">
+        </label>
+        <label class="field">
+          <span>Kode tester</span>
+          <input id="testerCode" type="password" autocomplete="off" autocapitalize="characters">
+        </label>
+        <button id="testerBtn" class="btn" type="submit">Masuk sebagai Tester</button>
+      </form>
       <p id="loginMsg" class="msg" role="alert"></p>
     </section>
 

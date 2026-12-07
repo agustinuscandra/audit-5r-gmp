@@ -11,11 +11,14 @@
  */
 
 const SHEET_TEMUAN = 'Temuan';
+const SHEET_TEMUAN_UJI = 'Temuan Uji';   // temuan dari login kode tester
 const SHEET_AUDITOR = 'Auditor';
 const SHEET_AREA = 'Area';
 const SHEET_SCOPE = 'Scope';
 const KATEGORI = ['Minor', 'Major', 'Serius', 'Kritis'];
 const MAX_TEMUAN_LAPORAN_UJI = 20;
+const TESTER_SESSION_HOURS = 12;
+const TESTER_MAX_FAIL_PER_HOUR = 10;   // dihitung untuk semua perangkat bersama-sama
 
 const HEADER_TEMUAN = [
   'ID', 'Waktu', 'Auditor', 'Area', 'Scope', 'Aspek', 'Kategori', 'Nilai',
@@ -114,6 +117,7 @@ function doGet() {
 function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents || '{}');
+    if (req.action === 'testerLogin') return json_({ ok: true, result: testerLogin_(req.data || {}) });
     const user = authenticate_(req.idToken);
     switch (req.action) {
       case 'whoami': return json_({ ok: true, user: user, master: readMaster_() });
@@ -140,6 +144,7 @@ function json_(obj) {
  */
 function authenticate_(idToken) {
   if (!idToken) throw new Error('Belum login.');
+  if (String(idToken).indexOf('tst.') === 0) return verifyTesterToken_(idToken);
   const clientId = PropertiesService.getScriptProperties().getProperty('CLIENT_ID');
   if (!clientId) throw new Error('Server belum dikonfigurasi: Script Property CLIENT_ID kosong.');
 
@@ -212,10 +217,10 @@ function saveTemuan_(user, d) {
   if (!scope) throw new Error('Scope tidak dikenal: ' + d.scope);
   const nilai = scope.nilai[d.kategori];
 
-  const sh = sheet_(SHEET_TEMUAN);
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    const sh = temuanSheet_(user);
     // Cegah data ganda kalau HP mengirim ulang upload yang sama.
     if (d.clientId) {
       const found = sh.getRange(1, COL['Client ID'], sh.getLastRow(), 1)
@@ -233,10 +238,10 @@ function saveTemuan_(user, d) {
 
     const blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg',
       safeName_(id + '_' + d.area + '_' + d.scope) + '.jpg');
-    const file = monthFolder_(now).createFile(blob);
+    const file = monthFolder_(now, user.tester).createFile(blob);
 
     sh.appendRow([
-      id, now, user.email, d.area, d.scope, d.aspek || '', d.kategori, nilai,
+      id, now, user.tester ? user.name : user.email, d.area, d.scope, d.aspek || '', d.kategori, nilai,
       d.uraian || '', '', file.getId(), file.getUrl(),
       (d.width && d.height) ? d.width + 'x' + d.height : '', d.clientId || ''
     ]);
@@ -249,9 +254,9 @@ function saveTemuan_(user, d) {
   }
 }
 
-function monthFolder_(date) {
+function monthFolder_(date, tester) {
   const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
-  const name = 'Foto ' + Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM');
+  const name = (tester ? 'Foto Uji Tester ' : 'Foto ') + Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM');
   const it = root.getFoldersByName(name);
   return it.hasNext() ? it.next() : root.createFolder(name);
 }
@@ -275,7 +280,8 @@ function cellImage_(dataUrl, title) {
  * lalu mengirimkannya ke aplikasi sebagai .xlsx.
  */
 function buildTestReport_(user) {
-  const src = sheet_(SHEET_TEMUAN);
+  const src = temuanSheet_(user);
+  const judul = user.tester ? 'Laporan Uji Tester' : 'Laporan Uji Tahap 0';
   const last = src.getLastRow();
   if (last < 2) throw new Error('Belum ada temuan untuk dibuatkan laporan.');
   const first = Math.max(2, last - MAX_TEMUAN_LAPORAN_UJI + 1);
@@ -283,7 +289,7 @@ function buildTestReport_(user) {
 
   const tz = Session.getScriptTimeZone();
   const stamp = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HHmm');
-  const rep = SpreadsheetApp.create('Laporan Uji Tahap 0 - ' + stamp);
+  const rep = SpreadsheetApp.create(judul + ' - ' + stamp);
   const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
   DriveApp.getFileById(rep.getId()).moveTo(root);
 
@@ -331,7 +337,7 @@ function buildTestReport_(user) {
   if (res.getResponseCode() !== 200) throw new Error('Gagal mengekspor .xlsx (kode ' + res.getResponseCode() + ').');
 
   return {
-    fileName: 'Laporan Uji Tahap 0 - ' + stamp + '.xlsx',
+    fileName: judul + ' - ' + stamp + '.xlsx',
     base64: Utilities.base64Encode(res.getBlob().getBytes()),
     jumlah: rows.length,
     sheetUrl: user.role === 'Ketua' ? rep.getUrl() : ''
@@ -343,4 +349,70 @@ function fitSize_(wxh, maxW, maxH) {
   const w = m ? Number(m[1]) : 4, h = m ? Number(m[2]) : 3;
   const k = Math.min(maxW / w, maxH / h);
   return { w: Math.round(w * k), h: Math.round(h * k) };
+}
+
+/* ------------------------------------------------------------------ */
+/* LOGIN TESTER (tanpa Gmail)                                          */
+/* ------------------------------------------------------------------ */
+/*
+ * Aktif hanya bila Script Property TESTER_CODE diisi. Mengosongkan atau
+ * mengganti TESTER_CODE langsung membatalkan semua sesi tester yang berjalan.
+ * Temuan tester masuk ke sheet "Temuan Uji" dan subfolder "Foto Uji Tester ...".
+ */
+
+function testerLogin_(d) {
+  const code = PropertiesService.getScriptProperties().getProperty('TESTER_CODE');
+  if (!code) throw new Error('Login tester sedang tidak aktif.');
+
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get('tester_fail') || 0);
+  if (fails >= TESTER_MAX_FAIL_PER_HOUR) {
+    throw new Error('Terlalu banyak percobaan kode yang salah. Coba lagi dalam 1 jam.');
+  }
+
+  const name = String(d.name || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40);
+  if (!name) throw new Error('Isi nama Anda dulu.');
+
+  if (String(d.code || '').trim() !== code) {
+    cache.put('tester_fail', String(fails + 1), 3600);
+    throw new Error('Kode tester salah.');
+  }
+
+  const exp = Math.floor(Date.now() / 1000) + TESTER_SESSION_HOURS * 3600;
+  const payload = Utilities.base64EncodeWebSafe(JSON.stringify({ name: name, exp: exp }), Utilities.Charset.UTF_8);
+  return { token: 'tst.' + payload + '.' + testerSign_(payload, code), name: name, exp: exp };
+}
+
+function verifyTesterToken_(token) {
+  const code = PropertiesService.getScriptProperties().getProperty('TESTER_CODE');
+  if (!code) throw new Error('Login tester sudah dimatikan. Silakan login ulang.');
+  const parts = String(token).split('.');
+  if (parts.length !== 3 || testerSign_(parts[1], code) !== parts[2]) {
+    throw new Error('Sesi tester tidak valid. Silakan login ulang.');
+  }
+  const info = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[1])).getDataAsString('UTF-8'));
+  if (Number(info.exp) * 1000 < Date.now()) throw new Error('Sesi tester kedaluwarsa. Silakan login ulang.');
+  return { email: 'tester', name: 'Tester: ' + info.name, role: 'Tester', tester: true };
+}
+
+/** Tanda tangan sesi; kuncinya ikut kode tester, jadi ganti kode = semua sesi lama batal. */
+function testerSign_(payload, code) {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty('SESSION_SECRET');
+  if (!secret) {
+    secret = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('SESSION_SECRET', secret);
+  }
+  const sig = Utilities.computeHmacSha256Signature(payload, secret + '|' + code);
+  return Utilities.base64EncodeWebSafe(sig);
+}
+
+function temuanSheet_(user) {
+  if (!user.tester) return sheet_(SHEET_TEMUAN);
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
+  return ensureSheet_(ss, SHEET_TEMUAN_UJI, HEADER_TEMUAN, function (sh) {
+    sh.setColumnWidth(COL['Foto'], 170);
+    sh.setColumnWidth(COL['Uraian'], 260);
+    sh.setTabColor('#d08a00');
+  });
 }

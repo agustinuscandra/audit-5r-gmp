@@ -47,6 +47,7 @@
   async function demoApi(action, data) {
     await new Promise((r) => setTimeout(r, 600));
     if (action === 'whoami') return { ok: true, user: state.user, master: DEMO_MASTER };
+    if (action === 'testerLogin') throw new Error('Login tester butuh backend; di mode demo pakai tombol "Masuk mode demo".');
     if (action === 'upload') {
       const s = DEMO_MASTER.scopes.find((x) => x.nama === data.scope);
       return { ok: true, result: { id: 'DEMO-' + Date.now().toString(36).toUpperCase(), nilai: s ? s.nilai[data.kategori] : 0 } };
@@ -71,8 +72,10 @@
     $('formView').hidden = true;
     $('userBox').hidden = true;
     $('loginView').hidden = false;
+    $('testerBanner').hidden = true;
     setMsg('loginMsg', msg || '', msg ? 'err' : '');
-    if (DEMO) { $('demoLoginBtn').hidden = false; return; }
+    $('testerName').value = localStorage.getItem('testerName') || '';
+    if (DEMO) { $('demoLoginBtn').hidden = false; $('testerForm').hidden = true; return; }
     if (!CFG.GOOGLE_CLIENT_ID) { setMsg('loginMsg', 'GOOGLE_CLIENT_ID belum diisi di config.js.', 'err'); return; }
     loadGis().then(() => {
       google.accounts.id.initialize({ client_id: CFG.GOOGLE_CLIENT_ID, callback: (r) => onToken(r.credential), auto_select: true });
@@ -106,7 +109,8 @@
   }
 
   function logout() {
-    if (!DEMO && window.google && google.accounts) google.accounts.id.disableAutoSelect();
+    const wasTester = state.user && state.user.role === 'Tester';
+    if (!DEMO && !wasTester && window.google && google.accounts) google.accounts.id.disableAutoSelect();
     state.user = null;
     state.formReady = false;
     resetForm();
@@ -118,6 +122,7 @@
     $('loginView').hidden = true;
     $('formView').hidden = false;
     $('userBox').hidden = false;
+    $('testerBanner').hidden = state.user.role !== 'Tester';
     $('userName').textContent = state.user.name + (state.user.role === 'Ketua' ? ' (Ketua)' : '');
     if (state.formReady) return;   // login ulang di tengah sesi: isi form dibiarkan
     state.formReady = true;
@@ -322,6 +327,27 @@
     }
   }
 
+  /* ---------------- Login tester (tanpa Gmail) ---------------- */
+  async function onTesterLogin(ev) {
+    ev.preventDefault();
+    const name = $('testerName').value.trim();
+    const code = $('testerCode').value.trim();
+    if (!name || !code) { setMsg('loginMsg', 'Isi nama dan kode tester.', 'err'); return; }
+    $('testerBtn').disabled = true;
+    setMsg('loginMsg', 'Memeriksa kode…');
+    try {
+      state.token = null;
+      const out = await api('testerLogin', { name, code });
+      localStorage.setItem('testerName', name);
+      $('testerCode').value = '';
+      await onToken(out.result.token);
+    } catch (e) {
+      setMsg('loginMsg', e.message, 'err');
+    } finally {
+      $('testerBtn').disabled = false;
+    }
+  }
+
   function setMsg(id, text, cls) {
     const el = $(id);
     el.textContent = text;
@@ -334,6 +360,7 @@
   $('temuanForm').addEventListener('submit', onSubmit);
   $('reportBtn').addEventListener('click', onReport);
   $('logoutBtn').addEventListener('click', logout);
+  $('testerForm').addEventListener('submit', onTesterLogin);
   $('demoLoginBtn').addEventListener('click', () => {
     state.user = { email: 'demo@contoh', name: 'Auditor Demo', role: 'Ketua' };
     onToken('demo');
