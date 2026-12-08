@@ -192,7 +192,8 @@ home(){
    <a onclick="go('ketuaAuditor')">Auditor <span>›</span></a>
    <a onclick="go('ketuaArea')">Area &amp; PIC <span>›</span></a>
    <a onclick="go('ketuaStandar')">Standar 35 scope <span>›</span></a>
-   <a onclick="go('ketuaSite')"><span>Nama pabrik / site<br><span class="muted">${esc(st.site)}</span></span> <span>›</span></a></div>`;
+   <a onclick="go('ketuaSite')"><span>Nama pabrik / site<br><span class="muted">${esc(st.site)}</span></span> <span>›</span></a>
+   <a onclick="go('ketuaReset')"><span>Reset data<br><span class="muted">data uji · data sebelum dipakai sungguhan</span></span> <span>›</span></a></div>`;
 },
 /* ---------------- 2. Mulai sesi ---------------- */
 mulai(){
@@ -447,6 +448,31 @@ ketuaSite(){ setTop('Nama pabrik / site'); setFab(null);
   return `<div class="card"><label class="field"><span>Nama pabrik / site</span><input type="text" id="site" value="${esc(st.site)}"></label>
    <p class="muted">Tampil di judul setiap laporan Excel.</p>
    <button class="btn primary" onclick="st.site=document.getElementById('site').value.trim()||st.site;back()">Simpan</button></div>`; },
+ketuaReset(){ setTop('Reset data', 'khusus Ketua'); setFab(null);
+  return `<div class="card"><h2>Reset data uji</h2>
+     <p>Menghapus semua yang dibuat lewat login tester. <b>Data audit asli tidak tersentuh.</b></p>
+     <table class="tbl"><tr><td>Sesi uji</td><td>12</td></tr><tr><td>Temuan uji</td><td>47</td></tr><tr><td>Foto uji (folder Foto Uji Tester …)</td><td>131</td></tr><tr><td>Laporan &amp; rekap uji (folder Laporan Uji)</td><td>9</td></tr></table>
+     <label class="check" style="margin-top:10px"><span>Kembalikan juga Area, Standar &amp; nama site uji agar sama dengan data asli</span><input type="checkbox" checked></label>
+     <button class="btn danger" style="margin-top:12px" onclick="st.rJenis='uji';go('resetKonfirmasi')">Reset data uji…</button></div>
+   <div class="card"><h2>Reset sebelum dipakai sungguhan</h2>
+     <p>Mengosongkan semua sesi dan temuan <b>asli</b>, misalnya untuk membuang data percobaan sebelum audit resmi pertama.</p>
+     <table class="tbl"><tr><td>Sesi</td><td>8</td></tr><tr><td>Temuan</td><td>63</td></tr><tr><td>Foto (folder Foto yyyy-MM)</td><td>174</td></tr><tr><td>Laporan &amp; rekap (folder Laporan)</td><td>6</td></tr></table>
+     <p class="muted" style="margin:10px 0 0"><b>Tetap disimpan:</b> Auditor, Area &amp; PIC, Standar 35 scope, nama pabrik/site, dan sheet Log.<br>
+     <b>Cadangan otomatis:</b> sebelum dikosongkan, seluruh Sheet disalin ke folder Drive <b>Cadangan</b>, dan folder foto + laporan dipindah ke <b>Cadangan/Arsip 8 Des 2026</b> (tidak dihapus).</p>
+     <button class="btn danger" style="margin-top:12px" onclick="st.rJenis='asli';go('resetKonfirmasi')">Reset data asli…</button></div>
+   <div class="qa">Hanya akun dengan peran <b>Ketua</b> (login Google, bukan tester) yang melihat menu ini. Butuh internet. Setiap reset tercatat di sheet Log.</div>`; },
+resetKonfirmasi(){ const asli=st.rJenis==='asli', kata=asli?'RESET DATA ASLI':'RESET UJI';
+  setTop(asli?'Reset data asli':'Reset data uji','konfirmasi'); setFab(null);
+  return `<div class="card"><h2>${asli?'Yakin mengosongkan data audit asli?':'Yakin menghapus semua data uji?'}</h2>
+     <p>${asli?'8 sesi, 63 temuan, 174 foto dan 6 laporan akan dikeluarkan dari aplikasi, dashboard dan laporan. Salinannya tetap ada di folder Drive <b>Cadangan</b>.':'12 sesi uji, 47 temuan uji, 131 foto uji dan 9 laporan uji akan dihapus (folder Drive masuk Sampah, bisa dipulihkan 30 hari).'}</p>
+     ${asli?'<div class="qa" style="margin-bottom:12px">Sebelum reset: minta semua auditor membuka aplikasi dengan internet sampai tidak ada data yang menunggu upload. Data yang belum terupload di HP mana pun akan <b>dibuang</b> saat HP itu dibuka berikutnya.</div>':''}
+     <label class="field"><span>Ketik <b>${kata}</b> untuk melanjutkan</span><input type="text" id="kata" autocomplete="off" oninput="document.getElementById('go').disabled=this.value.trim()!=='${kata}'"></label>
+     <button class="btn danger" id="go" disabled onclick="go('resetSelesai')">${asli?'Kosongkan data asli':'Hapus data uji'}</button></div>`; },
+resetSelesai(){ const asli=st.rJenis==='asli'; setTop('Reset selesai'); setFab(null);
+  return `<div class="card"><h2>✓ ${asli?'Data asli dikosongkan':'Data uji dihapus'}</h2>
+     <p>${asli?'Sheet Sesi dan Temuan sekarang kosong. Cadangan: <b>Cadangan/Audit 5R GMP – sebelum reset 8 Des 2026 14.05</b> (Sheet) dan <b>Cadangan/Arsip 8 Des 2026</b> (foto & laporan).':'Sheet … Uji kosong; Area, Standar dan site uji disamakan dengan data asli. Folder foto & laporan uji ada di Sampah Drive (30 hari).'}</p>
+     <p class="muted">${asli?'HP auditor otomatis membersihkan riwayat lama saat dibuka berikutnya.':'HP tester otomatis membersihkan data uji lama saat dibuka berikutnya.'} Tercatat di sheet Log.</p>
+     <button class="btn primary" onclick="st.stack=[];go('home')">Ke Beranda</button></div>`; },
 ketuaStandar(){ setTop('Standar 35 scope'); setFab(null);
   const c=k=>S.filter(s=>s.kategori===k).length;
   return `<div class="card"><div class="kpi"><div><b>${S.length}</b><span>scope</span></div><div><b>${c('Minor')}/${c('Major')}/${c('Serius')}/${c('Kritis')}</b><span>Minor/Major/Serius/Kritis</span></div></div></div>
