@@ -1,12 +1,13 @@
 /**
- * Audit 5R & GMP — Backend Tahap 1 (aplikasi audit lapangan)
+ * Audit 5R & GMP — Backend Tahap 1–2 (aplikasi audit lapangan + laporan Excel)
  *
  * File di project Apps Script:
  *   Code.gs        (file ini)
  *   Standar.gs     (35 scope awal)
+ *   Laporan.gs     (Tahap 2: laporan resmi .xlsx)
  *   appsscript.json
  *
- * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md
+ * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md dan docs/TAHAP-2-SETUP.md
  */
 
 const SH = {
@@ -95,7 +96,7 @@ function setup() {
     if (s && ss.getSheets().length > 1) ss.deleteSheet(s);
   });
 
-  Logger.log('Selesai (Tahap 1).');
+  Logger.log('Selesai (Tahap 1–2).');
   Logger.log('Database : ' + ss.getUrl());
   Logger.log('Folder   : ' + folder.getUrl());
 }
@@ -148,7 +149,7 @@ function ensureUjiMaster_(ss) {
 /* ================================================================== */
 
 function doGet() {
-  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 1 });
+  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 2 });
 }
 
 function doPost(e) {
@@ -167,6 +168,8 @@ function doPost(e) {
       case 'sesiClose': result = sesiClose_(user, d); break;
       case 'temuanSave': result = temuanSave_(user, d); break;
       case 'temuanDelete': result = temuanDelete_(user, d); break;
+      case 'laporanInfo': result = laporanInfo_(user, d); break;
+      case 'laporanBuat': result = laporanBuat_(user, d); break;
       case 'adminData': requireKetua_(user); result = adminData_(user); break;
       case 'adminSave': requireKetua_(user); result = adminSave_(user, d); break;
       default: throw new Error('Aksi tidak dikenal: ' + req.action + '. Pastikan backend sudah di-deploy versi terbaru.');
@@ -492,18 +495,20 @@ function safeName_(s) { return String(s).replace(/[^\w\-]+/g, '_').slice(0, 90);
 
 function dashboard_(user, d) {
   const bulan = /^\d{4}-\d{2}$/.test(d.bulan || '') ? d.bulan : fmt_(new Date(), 'yyyy-MM');
-  const count = {};
+  const count = {}, kritis = {};
   const sh = temuanSheet_(user);
   if (sh.getLastRow() > 1) {
-    sh.getRange(2, 1, sh.getLastRow() - 1, C.TEMUAN['Area']).getValues().forEach(function (r) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, C.TEMUAN['Kategori']).getValues().forEach(function (r) {
       if (bulanOf_(r[C.TEMUAN['Bulan'] - 1]) !== bulan) return;
       const a = r[C.TEMUAN['Area'] - 1];
       count[a] = (count[a] || 0) + 1;
+      if (r[C.TEMUAN['Kategori'] - 1] === 'Kritis') kritis[a] = (kritis[a] || 0) + 1;
     });
   }
   const areas = readMaster_(false, user).areas.map(function (a) {
-    const n = count[a.nama] || 0;
-    return { nama: a.nama, pic: a.pic, temuan: n, poin: 100 - n * POIN_PER_TEMUAN };
+    const n = count[a.nama] || 0, k = kritis[a.nama] || 0;
+    const poin = 100 - n * POIN_PER_TEMUAN;
+    return { nama: a.nama, pic: a.pic, temuan: n, kritis: k, poin: poin, predikat: predikat_(poin, k) };
   });
   return { bulan: bulan, areas: areas };
 }
@@ -517,10 +522,10 @@ function adminData_(user) {
     return { email: String(r[0]).trim(), nama: String(r[1] || ''), peran: String(r[2] || 'Auditor'), aktif: isYa_(r[3]) };
   });
   const m = readMaster_(true, user);
-  return { uji: !!user.tester, auditors: auditors, areas: m.areas, standar: m.standar };
+  return { uji: !!user.tester, auditors: auditors, areas: m.areas, standar: m.standar, site: getSetting_(user, SITE_KEY) };
 }
 
-/** d.type: 'auditor' | 'area' | 'standar'; d.key: kunci lama (kosong = data baru); d.v: isian. */
+/** d.type: 'auditor' | 'area' | 'standar' | 'site'; d.key: kunci lama (kosong = data baru); d.v: isian. */
 function adminSave_(user, d) {
   const v = d.v || {};
   const ya = function (b) { return b ? 'Ya' : 'Tidak'; };
@@ -548,6 +553,10 @@ function adminSave_(user, d) {
       const row = findRow_(sh, 1, d.key);
       if (!row) throw new Error('Scope tidak ditemukan.');
       sh.getRange(row, 4, 1, 4).setValues([[scope, String(v.kriteria || ''), v.kategori, ya(v.aktif)]]);
+    } else if (d.type === 'site') {
+      const site = String(v.site || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120);
+      if (!site) throw new Error('Nama pabrik / site wajib diisi.');
+      setSetting_(user, SITE_KEY, site);
     } else {
       throw new Error('Jenis data tidak dikenal.');
     }

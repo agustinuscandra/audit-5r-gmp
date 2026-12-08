@@ -1,4 +1,4 @@
-/* Audit 5R & GMP — aplikasi lapangan, Tahap 1 */
+/* Audit 5R & GMP — aplikasi lapangan, Tahap 1–2 */
 (function () {
   'use strict';
 
@@ -11,7 +11,12 @@
   const fmtPoin = (n) => Number(n).toFixed(1).replace('.', ',');
   const fmtTgl = (iso) => new Date(iso).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const fmtJam = (iso) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  const bulanIni = () => new Date().toISOString().slice(0, 7);
+  const ym = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const bulanIni = () => ym(new Date());   // waktu lokal HP (bukan UTC)
+  const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const bulanLabel = (b) => BULAN_ID[Number(b.slice(5, 7)) - 1] + ' ' + b.slice(0, 4);
+  const PREDIKAT = ['Baik Sekali', 'Baik', 'Cukup', 'Perlu Perbaikan'];
+  const predBadge = (t) => t ? `<span class="pred p${PREDIKAT.indexOf(t)}">${esc(t)}</span>` : '';
 
   const st = {
     token: null, user: null, master: null,
@@ -263,14 +268,16 @@
     return `${aktif ? `<div class="card"><h2>Sesi berjalan</h2><p><b>${esc(aktif.area)}</b> · mulai ${fmtJam(aktif.mulai)}</p><button class="btn primary" data-sesi="${aktif.uid}">Lanjutkan sesi</button></div>` : ''}
       ${await syncBar()}
       <div class="card"><h2>Poin area bulan ini</h2>
-        ${dash ? `<table class="tbl">${dash.areas.map((a) => `<tr><td>${esc(a.nama)}<div class="muted">${a.temuan} temuan</div></td><td class="num">${fmtPoin(a.poin)}</td></tr>`).join('')}</table>
-        <p class="muted" style="margin:8px 0 0">Poin = 100 − (jumlah temuan bulan ini × 0,5). Diperbarui ${esc(new Date(dash.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>`
+        ${dash ? `<table class="tbl">${dash.areas.map((a) => `<tr><td>${esc(a.nama)}<div class="muted">${a.temuan} temuan${a.kritis ? ` · ${a.kritis} Kritis` : ''}</div></td><td class="num">${fmtPoin(a.poin)}<div>${predBadge(a.predikat)}</div></td></tr>`).join('')}</table>
+        <p class="muted" style="margin:8px 0 0">Poin = 100 − (jumlah temuan bulan ini × 0,5). Predikat turun 1 tingkat bila ada temuan Kritis. Diperbarui ${esc(new Date(dash.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>`
         : '<p class="muted" style="margin:0">Memuat…</p>'}</div>
+      <div class="card"><h2>Laporan bulanan</h2><p>Laporan resmi Excel per area per bulan, untuk manajemen.</p><button class="btn" data-go="laporan">Buat laporan</button></div>
       ${riwayat.length ? `<div class="card"><h2>Riwayat sesi di HP ini</h2><ul class="list">${rows.join('')}</ul><p class="muted" style="margin:8px 0 0">Sesi selesai disimpan ${KEEP_DAYS} hari; temuannya masih bisa diedit atau dihapus.</p></div>` : ''}
       ${isKetuaMenu() ? `<div class="card menu"><h2>Menu Ketua${uji() ? ' <span class="muted">(data uji)</span>' : ''}</h2>
         <button data-go="adminAuditor">Auditor <span>›</span></button>
         <button data-go="adminArea">Area &amp; PIC <span>›</span></button>
-        <button data-go="adminStandar">Standar 35 scope <span>›</span></button></div>` : ''}`;
+        <button data-go="adminStandar">Standar 35 scope <span>›</span></button>
+        <button data-go="adminSite">Nama pabrik / site <span>›</span></button></div>` : ''}`;
   };
   afterRender.home = () => {
     bindCommon();
@@ -510,6 +517,73 @@
     };
   };
 
+  /* ---------- Laporan bulanan (Tahap 2) ---------- */
+  function daftarBulan(n) {
+    const out = [], d = new Date(); d.setDate(1);
+    for (let i = 0; i < n; i++) { out.push(ym(d)); d.setMonth(d.getMonth() - 1); }
+    return out;
+  }
+  pages.laporan = (p) => {
+    setTop('Laporan bulanan', uji() ? 'data uji' : ''); setFab(null);
+    const areas = st.master.areas;
+    if (!areas.length) return '<div class="card"><p>Belum ada area aktif.</p></div>';
+    if (!areas.some((a) => a.nama === p.area)) p.area = (areas.find((a) => a.nama === prefs.get('lapArea', '')) || areas[0]).nama;
+    if (!p.bulan) p.bulan = bulanIni();
+    return `<div class="card">
+        <label class="field"><span>Area</span><select id="lapArea">${areas.map((a) => `<option ${a.nama === p.area ? 'selected' : ''}>${esc(a.nama)}</option>`).join('')}</select></label>
+        <label class="field" style="margin:0"><span>Bulan</span><select id="lapBulan">${daftarBulan(12).map((b) => `<option value="${b}" ${b === p.bulan ? 'selected' : ''}>${bulanLabel(b)}</option>`).join('')}</select></label></div>
+      <div class="card" id="lapPrev"><h2>Pratinjau</h2><p class="muted" style="margin:0">Memuat…</p></div>
+      <button id="lapBtn" class="btn primary">Unduh laporan (.xlsx)</button>
+      <p id="lapMsg" class="msg" role="status"></p>
+      <div class="qa">Isi file: Ringkasan Eksekutif · Temuan (foto pertama di sel) · Prioritas Perbaikan · Rekap &amp; Penilaian · Standar 5R &amp; GMP · Metode Penilaian.
+        Salinannya otomatis tersimpan di folder Drive <b>${uji() ? 'Laporan Uji' : 'Laporan'}</b>; membuat ulang laporan yang sama menimpa salinan lama. Butuh internet. Temuan yang belum terupload belum ikut di laporan.</div>`;
+  };
+  let lapSeq = 0;
+  async function lapPreview(p) {
+    const seq = ++lapSeq, box = $('#lapPrev');
+    box.innerHTML = '<h2>Pratinjau</h2><p class="muted" style="margin:0">Memuat…</p>';
+    try {
+      const x = await api('laporanInfo', { area: p.area, bulan: p.bulan });
+      if (seq !== lapSeq || st.page !== 'laporan') return;
+      const kunj = x.tanggal.length ? `${x.tanggal.length} kunjungan (${x.tanggal.map((t) => Number(t.slice(8, 10))).join(', ')} ${BULAN_ID[Number(p.bulan.slice(5, 7)) - 1].slice(0, 3)})` : 'belum ada kunjungan';
+      box.innerHTML = `<h2>Pratinjau</h2>
+        <div class="kpi"><div><b>${x.n}</b><span>temuan · ${esc(kunj)}</span></div><div><b>${fmtPoin(x.poin)}</b><span>Poin Awal</span></div></div>
+        <p style="margin:12px 0 4px">Predikat: ${predBadge(x.predikat)}${x.cnt.Kritis ? ` <span class="muted">(turun 1 tingkat karena ${x.cnt.Kritis} temuan Kritis)</span>` : ''}</p>
+        ${x.n ? `<table class="tbl">${['Kritis', 'Serius', 'Major', 'Minor'].map((k) => `<tr><td><span class="badge k-${k}">${k}</span></td><td class="num">${x.cnt[k]}</td></tr>`).join('')}</table>` : `<p class="muted">Tidak ada temuan di area ini pada ${bulanLabel(p.bulan)}. Laporan tetap bisa dibuat.</p>`}
+        <p class="muted" style="margin:8px 0 0">${x.site ? esc(x.site) : '<i>Nama pabrik / site belum diatur Ketua</i>'} · PIC ${esc(x.pic || '—')}</p>`;
+    } catch (e) {
+      if (seq !== lapSeq) return;
+      if (e.auth) return toLogin(e.message);
+      box.innerHTML = `<h2>Pratinjau</h2><p class="msg err" style="margin:0">${esc(e.offline ? 'Butuh internet untuk pratinjau dan laporan.' : e.message)}</p>`;
+    }
+  }
+  afterRender.laporan = (p) => {
+    if (!$('#lapArea')) return;
+    const change = () => { p.area = $('#lapArea').value; p.bulan = $('#lapBulan').value; prefs.set('lapArea', p.area); msg('lapMsg', ''); lapPreview(p); };
+    $('#lapArea').onchange = change; $('#lapBulan').onchange = change;
+    $('#lapBtn').onclick = () => unduhLaporan(p);
+    lapPreview(p);
+  };
+  async function unduhLaporan(p) {
+    const btn = $('#lapBtn');
+    btn.disabled = true; msg('lapMsg', 'Menyusun laporan di Google… (±10–60 detik, jangan tutup aplikasi)');
+    try {
+      const r = await api('laporanBuat', { area: p.area, bulan: p.bulan });
+      const bin = atob(r.b64), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = r.nama; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      msg('lapMsg', `✓ ${r.nama} terunduh. Salinannya ada di folder Drive ${uji() ? 'Laporan Uji' : 'Laporan'}.`, 'ok');
+    } catch (e) {
+      if (e.auth) return toLogin(e.message);
+      msg('lapMsg', e.offline ? 'Tidak ada koneksi. Laporan butuh internet; coba lagi saat ada sinyal/Wi-Fi.' : e.message, 'err');
+    } finally {
+      if ($('#lapBtn')) $('#lapBtn').disabled = false;
+    }
+  }
+
   /* ---------- Menu Ketua (tester: versi uji, data di sheet salinan) ---------- */
   const uji = () => !!(st.user && st.user.role === 'Tester');
   const isKetuaMenu = () => !!(st.user && (st.user.role === 'Ketua' || uji()));
@@ -595,6 +669,25 @@
         msg('adminMsg', e.message, 'err');
         $('#adminSave').disabled = false;
       }
+    };
+  };
+  pages.adminSite = async () => {
+    setTop('Nama pabrik / site', uji() ? 'data uji' : ''); setFab(null);
+    try {
+      const a = await loadAdmin(true);
+      return `${ujiNote()}<div class="card"><label class="field"><span>Nama pabrik / site</span><input id="f_site" type="text" maxlength="120" value="${esc(a.site || '')}" placeholder="contoh: PT Contoh Tekstil – Pabrik Bandung"></label>
+        <p class="muted">Tampil di judul setiap laporan Excel.</p>
+        <button id="siteSave" class="btn primary">Simpan</button><p id="siteMsg" class="msg"></p></div>`;
+    } catch (e) { return adminErr(e); }
+  };
+  afterRender.adminSite = () => {
+    if (!$('#siteSave')) return;
+    $('#siteSave').onclick = async () => {
+      $('#siteSave').disabled = true; msg('siteMsg', 'Menyimpan…');
+      try {
+        st.admin = await api('adminSave', { type: 'site', v: { site: $('#f_site').value } });
+        history.back();
+      } catch (e) { msg('siteMsg', e.message, 'err'); $('#siteSave').disabled = false; }
     };
   };
   async function refreshMaster() {

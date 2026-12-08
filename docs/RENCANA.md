@@ -40,3 +40,13 @@ PWA (aplikasi web yang bisa dipasang di HP) di Cloudflare · Google Apps Script 
 | 6 | AI eksternal (bila sudah disetujui) |
 
 Setiap tahap baru dimulai setelah rancangannya dibahas dan disetujui.
+
+## Keputusan Tahap 2 (laporan resmi)
+
+- 1 laporan = 1 area per bulan (semua kunjungan bulan itu). Semua auditor boleh membuat dan mengunduh.
+- Format mengikuti contoh `Laporan_Audit_5R_GMP_Gudang_2026-12-03.xlsx`; 6 sheet (Ringkasan Eksekutif, Temuan, Prioritas Perbaikan, Rekap & Penilaian, Standar 5R & GMP, Metode Penilaian). Sheet Daftar Pilihan tidak dipakai.
+- Penyesuaian dari contoh: tabel per aspek 5R menggantikan "porsi GMP vs 5R" (setiap temuan punya keduanya); grafik "Temuan per kelompok scope" menggantikan "Temuan per area".
+- Done/Not Done dan Poin Akhir: kolom ada tetapi kosong (diisi di Tahap 3). Rekomendasi Perbaikan: kolom kosong untuk diisi manual.
+- Predikat: ≥95 Baik Sekali, ≥90 Baik, ≥85 Cukup, <85 Perlu Perbaikan; turun 1 tingkat bila ada temuan Kritis. Tampil di laporan dan di aplikasi.
+- Sheet Temuan: hanya foto pertama (di dalam sel). Batas waktu = tanggal audit + 1 bulan. PIC = PIC area.
+- Nama pabrik / site diatur Ketua di aplikasi. Salinan setiap laporan disimpan di folder Drive "Laporan".
