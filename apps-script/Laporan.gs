@@ -1,5 +1,5 @@
 /**
- * Audit 5R & GMP — Tahap 2: Laporan resmi Excel per area per bulan.
+ * Audit 5R & GMP — Tahap 2: Laporan resmi Excel per area per bulan (+ hasil penilaian kedua, Tahap 3).
  *
  * Alur: data Temuan/Sesi -> Google Sheet sementara (6 sheet, foto pertama di dalam sel, 2 grafik)
  *       -> ekspor .xlsx -> salinan disimpan di folder Drive "Laporan" -> file dikirim ke HP.
@@ -57,28 +57,11 @@ function laporanData_(user, area, bulan) {
   const ar = m.areas.find(function (a) { return a.nama === area; });
   if (!ar) throw new Error('Area tidak dikenal: ' + area);
 
-  // Nama auditor dari sheet Auditor (bila ada), selain itu tampilkan apa adanya.
-  const nama = {};
-  values_(SH.AUDITOR).forEach(function (r) { if (r[0]) nama[String(r[0]).trim().toLowerCase()] = String(r[1] || r[0]); });
-  const namaOf = function (v) { return nama[String(v).trim().toLowerCase()] || String(v); };
-
-  const rows = [];
-  const tm = temuanSheet_(user);
-  if (tm.getLastRow() > 1) {
-    tm.getRange(2, 1, tm.getLastRow() - 1, HEADER.TEMUAN.length).getValues().forEach(function (r) {
-      const g = function (h) { return r[C.TEMUAN[h] - 1]; };
-      if (g('Area') !== area || bulanOf_(g('Bulan')) !== bulan) return;
-      const files = JSON.parse(g('File Foto') || '{}');
-      const first = Object.keys(files)[0];
-      const tgl = tanggal_(g('Waktu'));
-      rows.push({
-        kode: String(g('Kode')), tgl: tgl, bw: tambahBulan_(tgl), auditor: namaOf(g('Auditor')),
-        kelompok: String(g('Kelompok')), scopeId: String(g('Scope ID')), scope: String(g('Scope')),
-        kategoriStandar: String(g('Kategori Standar')), kategori: String(g('Kategori')), aspek: String(g('Aspek 5R')),
-        uraian: String(g('Uraian')), status: String(g('Status') || 'Open'), fotoId: first ? files[first] : ''
-      });
-    });
-  }
+  const rows = temuanRows_(user, area, bulan);
+  rows.forEach(function (r) {
+    r.fotoId = r.fotoIds[0] || '';
+    r.fotoSesudahId = r.sesudah.length ? r.sesudah[0].fileId : '';
+  });
   rows.sort(function (a, b) { return a.tgl - b.tgl || a.kode.localeCompare(b.kode); });
   rows.forEach(function (r, i) { r.no = i + 1; });
 
@@ -103,11 +86,14 @@ function laporanData_(user, area, bulan) {
   const poin = 100 - n * POIN_PER_TEMUAN;
   const auditors = [];
   rows.forEach(function (r) { if (auditors.indexOf(r.auditor) < 0) auditors.push(r.auditor); });
+  const nilaiSet = {};
+  rows.forEach(function (r) { if (r.tglNilai) nilaiSet[fmt_(r.tglNilai, 'yyyy-MM-dd')] = true; });
   const y = Number(bulan.slice(0, 4)), mo = Number(bulan.slice(5, 7));
   return {
     area: area, pic: ar.pic, bulan: bulan, bulanLabel: BULAN_ID[mo - 1] + ' ' + y, site: getSetting_(user, SITE_KEY),
     rows: rows, n: n, cnt: cnt, aspek: aspek, poin: poin, predikat: predikat_(poin, cnt.Kritis),
-    tanggal: tanggal, auditors: auditors, standar: m.standar
+    tanggal: tanggal, auditors: auditors, standar: m.standar,
+    akhir: akhir_(rows), tglNilai: Object.keys(nilaiSet).sort().map(function (s) { return tanggal_(s); })
   };
 }
 
@@ -128,7 +114,7 @@ function tambahBulan_(d) {
 function laporanInfo_(user, d) {
   const x = laporanData_(user, d.area, d.bulan);
   return { area: x.area, pic: x.pic, bulan: x.bulan, bulanLabel: x.bulanLabel, site: x.site, n: x.n, cnt: x.cnt,
-    poin: x.poin, predikat: x.predikat, tanggal: x.tanggal.map(function (t) { return fmt_(t, 'yyyy-MM-dd'); }) };
+    poin: x.poin, predikat: x.predikat, tanggal: x.tanggal.map(function (t) { return fmt_(t, 'yyyy-MM-dd'); }), akhir: x.akhir };
 }
 
 /* ================================================================== */
@@ -249,7 +235,9 @@ function sheetRingkasan_(sh, x) {
     ['Nama pabrik / site', x.site || '(belum diatur Ketua)'],
     ['Area yang diaudit', x.area], ['PIC area', x.pic || '-'], ['Periode', x.bulanLabel],
     ['Tanggal audit', tglTxt], ['Auditor', x.auditors.join(', ') || '-'],
-    ['Tanggal penilaian kedua', last ? fmt_(tambahBulan_(last), 'dd-MM-yyyy') + ' (1 bulan setelah audit terakhir)' : '-']
+    ['Tanggal penilaian kedua', x.tglNilai.length
+      ? x.tglNilai.map(function (t) { return fmt_(t, 'dd-MM-yyyy'); }).join(', ')
+      : last ? fmt_(tambahBulan_(last), 'dd-MM-yyyy') + ' (rencana: 1 bulan setelah audit terakhir)' : '-']
   ];
   sh.getRange(5, 2, ident.length, 2).setValues(ident);
   sh.getRange(5, 2, ident.length, 1).setFontWeight('bold');
@@ -258,17 +246,20 @@ function sheetRingkasan_(sh, x) {
   const r0 = 13;
   lSec_(sh, r0, 2, 'Hasil Penilaian');
   lHead_(sh, r0 + 1, 2, ['Penilaian', 'Poin', 'Predikat', 'Jumlah temuan']);
-  lTable_(sh, r0 + 2, 2, [['Audit pertama (Poin Awal)', x.poin, x.predikat, x.n], ['Penilaian kedua (Poin Akhir)', 'Menunggu', '', '']]);
-  sh.getRange(r0 + 2, 3).setNumberFormat('0.0').setFontWeight('bold').setFontColor(L_NAVY);
-  sh.getRange(r0 + 2, 4).setFontWeight('bold');
+  const ak = x.akhir;
+  lTable_(sh, r0 + 2, 2, [['Audit pertama (Poin Awal)', x.poin, x.predikat, x.n],
+    ['Penilaian kedua (Poin Akhir)', ak.tampil ? ak.poin : 'Menunggu', ak.tampil ? ak.predikat + (ak.final ? '' : ' (sementara)') : '', ak.tampil ? ak.nd + ' Not Done' : '']]);
+  sh.getRange(r0 + 2, 3, 2, 1).setNumberFormat('0.0').setFontWeight('bold').setFontColor(L_NAVY);
+  sh.getRange(r0 + 2, 4, 2, 1).setFontWeight('bold');
   lCenter_(sh, r0 + 2, 3, 2, 3);
-  sh.getRange(r0 + 4, 2).setValue('Status penilaian kedua: Belum dilakukan').setFontColor(L_GREY).setFontStyle('italic');
+  sh.getRange(r0 + 4, 2).setValue('Status penilaian kedua: ' + statusNilai_(x)).setFontColor(L_GREY).setFontStyle('italic');
 
   const r1 = r0 + 6;
   lSec_(sh, r1, 2, 'Jumlah temuan per tingkat (GMP)');
   lSec_(sh, r1, 6, 'Jumlah temuan per aspek 5R');
   lHead_(sh, r1 + 1, 2, ['Tingkat', 'Jumlah', 'Not Done']);
-  lTable_(sh, r1 + 2, 2, URUT_TK.map(function (k) { return [k, x.cnt[k], '']; }).concat([['Total', x.n, '']]));
+  lTable_(sh, r1 + 2, 2, URUT_TK.map(function (k) { return [k, x.cnt[k], ak.tampil ? ak.ndPer[k] : '']; })
+    .concat([['Total', x.n, ak.tampil ? ak.nd : '']]));
   lTk_(sh, r1 + 2, 2, URUT_TK);
   sh.getRange(r1 + 6, 2, 1, 3).setFontWeight('bold');
   lCenter_(sh, r1 + 2, 3, 5, 2);
@@ -307,6 +298,22 @@ function sheetRingkasan_(sh, x) {
   return { tkRow: r1 + 2, chartRow: rc };
 }
 
+/** Kalimat status penilaian kedua. */
+function statusNilai_(x) {
+  const a = x.akhir;
+  if (!x.n) return 'Tidak ada temuan.';
+  if (!a.dinilai) return 'Belum dilakukan.';
+  if (a.open) return 'Sebagian: ' + a.dinilai + ' dari ' + x.n + ' temuan sudah dinilai.';
+  const extRows = x.rows.filter(function (r) { return r.bb; });
+  let s = (a.final ? 'Selesai. ' : 'Hampir selesai. ') + a.done + ' Done, ' + (a.nd - a.ext) + ' Not Done';
+  if (a.ext) {
+    s += ', ' + a.ext + ' diperpanjang menunggu penilaian ulang (batas ' + x.rows.filter(function (r) { return r.status === 'Diperpanjang'; })
+      .map(function (r) { return fmt_(r.bb, 'dd-MM-yyyy'); }).filter(function (v, i, arr) { return arr.indexOf(v) === i; }).join(', ') + ')';
+  }
+  if (a.final && extRows.length) s += ' (' + extRows.length + ' temuan sempat diperpanjang 30 hari)';
+  return s + '.';
+}
+
 function kesimpulan_(x) {
   const c = x.cnt;
   let s = 'Audit 5R dan GMP di ' + x.area + ' periode ' + x.bulanLabel + ' (' + x.tanggal.length + ' kunjungan) mencatat ' + x.n + ' temuan';
@@ -319,6 +326,20 @@ function kesimpulan_(x) {
   s += (c.Kritis + c.Serius)
     ? 'Manajemen disarankan memprioritaskan penyelesaian ' + (c.Kritis + c.Serius) + ' temuan Kritis dan Serius terlebih dahulu, kemudian Major dan Minor, seluruhnya paling lambat 1 bulan setelah tanggal audit.'
     : 'Tidak ada temuan Kritis maupun Serius. Perbaikan temuan Major dan Minor diselesaikan paling lambat 1 bulan setelah tanggal audit.';
+  const a = x.akhir;
+  if (a.tampil) {
+    const sisa = x.rows.filter(function (r) { return r.status !== 'Done'; });
+    s += ' Pada penilaian kedua ' + a.done + ' temuan sudah diperbaiki (Done) dan ' + a.nd + ' belum'
+      + (a.ext ? ' (termasuk ' + a.ext + ' yang diperpanjang 30 hari)' : '') + ', sehingga Poin Akhir '
+      + a.poin.toFixed(1).replace('.', ',') + ' dengan predikat ' + a.predikat + (a.final ? '' : ' (sementara)') + '.';
+    const kritisSerius = sisa.filter(function (r) { return r.kategori === 'Kritis' || r.kategori === 'Serius'; }).length;
+    if (sisa.length) {
+      s += (kritisSerius ? ' Masih ada ' + kritisSerius + ' temuan Kritis/Serius yang belum selesai.' : ' Seluruh temuan Kritis dan Serius sudah selesai.')
+        + ' Sisa ' + sisa.length + ' temuan (' + sisa.map(function (r) { return r.scope; }).join(', ') + ') perlu ditindaklanjuti PIC area.';
+    } else {
+      s += ' Seluruh temuan sudah diperbaiki.';
+    }
+  }
   return s;
 }
 
@@ -329,12 +350,13 @@ function prioritas_(rows) {
 /* ---------------- 2. Temuan (foto pertama di dalam sel) ---------------- */
 
 function sheetTemuan_(sh, x) {
-  const cols = [['No', 5], ['Foto', 26], ['Kriteria Standar', 30], ['Nilai Temuan', 11], ['Kelompok', 11], ['Aspek 5R', 10],
-    ['Uraian Temuan', 40], ['Rekomendasi Perbaikan', 34], ['PIC / Departemen', 16], ['Tanggal Audit', 12], ['Batas Waktu', 12],
-    ['Auditor', 12], ['Status', 11], ['Kode Temuan', 18]];
+  const cols = [['No', 5], ['Foto', 26], ['Foto Sesudah', 26], ['Kriteria Standar', 30], ['Nilai Temuan', 11], ['Kelompok', 11],
+    ['Aspek 5R', 10], ['Uraian Temuan', 40], ['Rekomendasi Perbaikan', 34], ['PIC / Departemen', 16], ['Tanggal Audit', 12],
+    ['Batas Waktu', 12], ['Batas Waktu Perpanjangan', 13], ['Auditor', 12], ['Status', 12], ['Tanggal Penilaian', 12],
+    ['Penilai', 12], ['Catatan Penilaian', 30], ['Kode Temuan', 18]];
   lWidths_(sh, cols.map(function (c) { return c[1]; }));
   lTitle_(sh, 'DAFTAR TEMUAN AUDIT 5R DAN GMP', (x.site ? x.site + '  |  ' : '') + x.area + '  |  ' + x.bulanLabel);
-  sh.getRange('A3').setValue('Dibuat otomatis dari aplikasi. Kolom Rekomendasi Perbaikan dapat diisi manual. Kolom Status diisi pada penilaian kedua. Foto lain (bila lebih dari 1) tersimpan di Google Drive.')
+  sh.getRange('A3').setValue('Dibuat otomatis dari aplikasi. Kolom Rekomendasi Perbaikan dapat diisi manual. Status, foto sesudah, dan perpanjangan diisi dari penilaian kedua di aplikasi. Foto lain tersimpan di Google Drive.')
     .setFontColor(L_GREY).setFontStyle('italic');
   lHead_(sh, 5, 1, cols.map(function (c) { return c[0]; }));
   sh.setRowHeight(5, 36);
@@ -343,31 +365,43 @@ function sheetTemuan_(sh, x) {
   if (!n) { sh.getRange(6, 1).setValue('Tidak ada temuan pada periode ini.').setFontStyle('italic'); return; }
 
   lTable_(sh, 6, 1, x.rows.map(function (r) {
-    return [r.no, '', r.scopeId + ' - ' + r.scope, r.kategori, r.kelompok, r.aspek, r.uraian, '', x.pic, r.tgl, r.bw, r.auditor, r.status, r.kode];
+    return [r.no, '', r.fotoSesudahId ? '' : '-', r.scopeId + ' - ' + r.scope, r.kategori, r.kelompok, r.aspek, r.uraian, '', x.pic,
+      r.tgl, r.bw, r.bb || '-', r.auditor, r.status, r.tglNilai ? tanggal_(r.tglNilai) : '', r.penilai, r.catatan, r.kode];
   }));
-  lTk_(sh, 6, 4, x.rows.map(function (r) { return r.kategori; }));
-  sh.getRange(6, 10, n, 2).setNumberFormat(D_FMT);
-  [1, 5, 6, 10, 11, 12, 13].forEach(function (c) { lCenter_(sh, 6, c, n, 1); });
-  sh.getRange(6, 2, n, 1).setVerticalAlignment('middle').setHorizontalAlignment('center');
+  lTk_(sh, 6, 5, x.rows.map(function (r) { return r.kategori; }));
+  sh.getRange(6, 11, n, 3).setNumberFormat(D_FMT);
+  sh.getRange(6, 16, n, 1).setNumberFormat(D_FMT);
+  [1, 3, 6, 7, 11, 12, 13, 14, 15, 16, 17].forEach(function (c) { lCenter_(sh, 6, c, n, 1); });
+  sh.getRange(6, 2, n, 2).setVerticalAlignment('middle').setHorizontalAlignment('center');
   sh.setRowHeights(6, n, 135);
 
-  const status = sh.getRange(6, 13, n, 1);
-  status.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Open', 'Done', 'Not Done'], true).build());
-  sh.setConditionalFormatRules([
-    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Not Done').setBackground('#FFC7CE').setFontColor('#9C0006').setRanges([status]).build(),
-    SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('Done').setBackground('#C6EFCE').setFontColor('#006100').setRanges([status]).build()
-  ]);
+  const status = sh.getRange(6, 15, n, 1);
+  status.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Open', 'Done', 'Not Done', 'Diperpanjang'], true).build());
+  sh.setConditionalFormatRules(statusRules_(status));
   sh.getRange(5, 1, n + 1, cols.length).createFilter();
 
   x.rows.forEach(function (r, i) {
-    if (!r.fotoId) return;
-    try {
-      const url = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(r.fotoId).getBlob().getBytes());
-      sh.getRange(6 + i, 2).setValue(SpreadsheetApp.newCellImage().setSourceUrl(url).setAltTextTitle(r.kode + ' foto 1').build());
-    } catch (e) {
-      sh.getRange(6 + i, 2).setValue('(foto tidak ditemukan)');
-    }
+    selFoto_(sh.getRange(6 + i, 2), r.fotoId, r.kode + ' foto 1');
+    if (r.fotoSesudahId) selFoto_(sh.getRange(6 + i, 3), r.fotoSesudahId, r.kode + ' sesudah');
   });
+}
+
+function statusRules_(rg) {
+  const rule = function (t, bg, fg) {
+    return SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(t).setBackground(bg).setFontColor(fg).setRanges([rg]).build();
+  };
+  return [rule('Not Done', '#FFC7CE', '#9C0006'), rule('Done', '#C6EFCE', '#006100'), rule('Diperpanjang', '#FFF2CC', '#7F6000')];
+}
+
+/** Foto dari Drive ke dalam sel. */
+function selFoto_(cell, fileId, alt) {
+  if (!fileId) return;
+  try {
+    const url = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes());
+    cell.setValue(SpreadsheetApp.newCellImage().setSourceUrl(url).setAltTextTitle(alt).build());
+  } catch (e) {
+    cell.setValue('(foto tidak ditemukan)');
+  }
 }
 
 /* ---------------- 3. Prioritas Perbaikan ---------------- */
@@ -376,14 +410,15 @@ function sheetPrioritas_(sh, x) {
   const cols = [['Prioritas', 9], ['Nilai Temuan', 11], ['Kriteria Standar', 30], ['Aspek 5R', 10], ['Uraian Temuan', 40],
     ['Rekomendasi Perbaikan', 34], ['PIC / Departemen', 16], ['Batas Waktu', 12], ['Status', 10], ['No Temuan', 10]];
   lWidths_(sh, cols.map(function (c) { return c[1]; }));
-  lTitle_(sh, 'PRIORITAS PERBAIKAN', 'Urutan: Kritis → Serius → Major → Minor. Batas waktu seluruh temuan: 1 bulan setelah tanggal audit.');
+  lTitle_(sh, 'PRIORITAS PERBAIKAN', 'Urutan: Kritis → Serius → Major → Minor. Batas waktu: 1 bulan setelah tanggal audit (temuan yang diperpanjang: +30 hari).');
   lHead_(sh, 4, 1, cols.map(function (c) { return c[0]; }));
   sh.setFrozenRows(4);
   const p = prioritas_(x.rows);
   if (!p.length) { sh.getRange(5, 1).setValue('Tidak ada temuan pada periode ini.').setFontStyle('italic'); return; }
   lTable_(sh, 5, 1, p.map(function (r, i) {
-    return [i + 1, r.kategori, r.scopeId + ' - ' + r.scope, r.aspek, r.uraian, '', x.pic, r.bw, r.status, r.no];
+    return [i + 1, r.kategori, r.scopeId + ' - ' + r.scope, r.aspek, r.uraian, '', x.pic, r.bb || r.bw, r.status, r.no];
   }));
+  sh.setConditionalFormatRules(statusRules_(sh.getRange(5, 9, p.length, 1)));
   lTk_(sh, 5, 2, p.map(function (r) { return r.kategori; }));
   sh.getRange(5, 8, p.length, 1).setNumberFormat(D_FMT);
   [1, 4, 8, 9, 10].forEach(function (c) { lCenter_(sh, 5, c, p.length, 1); });
@@ -392,6 +427,7 @@ function sheetPrioritas_(sh, x) {
 /* ---------------- 4. Rekap & Penilaian ---------------- */
 
 function sheetRekap_(sh, x) {
+  const ak = x.akhir;
   lWidths_(sh, [36, 14, 48, 10, 10, 10]);
   lTitle_(sh, 'REKAP DAN PENILAIAN', x.area + '  |  ' + x.bulanLabel);
   lSec_(sh, 4, 1, '1. Jumlah temuan per kelompok scope dan tingkat');
@@ -411,11 +447,11 @@ function sheetRekap_(sh, x) {
     ['Poin Awal', x.poin, '100 − (jumlah temuan × 0,5)'],
     ['Jumlah temuan Kritis', x.cnt.Kritis, ''],
     ['Predikat Poin Awal', x.predikat, 'Turun satu tingkat bila ada temuan Kritis'],
-    ['Jumlah temuan Not Done', '', 'Hasil penilaian kedua'],
-    ['Poin Akhir', '', '100 − (jumlah temuan Not Done × 0,5)'],
-    ['Temuan Kritis Not Done', '', ''],
-    ['Predikat Poin Akhir', '', 'Turun satu tingkat bila masih ada temuan Kritis Not Done'],
-    ['Penilaian kedua sudah dilakukan?', 'Belum', 'Poin Akhir tampil setelah semua temuan berstatus Done atau Not Done']
+    ['Jumlah temuan Not Done', ak.tampil ? ak.nd : '', 'Hasil penilaian kedua; temuan yang diperpanjang dihitung Not Done sampai dinilai ulang'],
+    ['Poin Akhir', ak.tampil ? ak.poin : '', '100 − (jumlah temuan Not Done × 0,5)' + (ak.tampil && !ak.final ? ' — sementara' : '')],
+    ['Temuan Kritis Not Done', ak.tampil ? ak.ndPer.Kritis : '', ''],
+    ['Predikat Poin Akhir', ak.tampil ? ak.predikat : '', 'Turun satu tingkat bila masih ada temuan Kritis Not Done'],
+    ['Penilaian kedua sudah dilakukan?', !ak.dinilai ? 'Belum' : ak.final ? 'Sudah' : 'Sebagian', statusNilai_(x)]
   ]);
   sh.getRange(14, 2).setNumberFormat('0.0'); sh.getRange(18, 2).setNumberFormat('0.0');
   [14, 16, 18, 20].forEach(function (r) { sh.getRange(r, 2).setFontWeight('bold'); });

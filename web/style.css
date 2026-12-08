@@ -96,3 +96,18 @@ input:focus, select:focus, textarea:focus, .picker:focus-visible, .chip:focus-vi
 .pred.p0 { background: #e2efda; color: #375623; } .pred.p1 { background: #ddebf7; color: #1f4e78; }
 .pred.p2 { background: #fff2cc; color: #7f6000; } .pred.p3 { background: #ffc7ce; color: #9c0006; }
 .qa { border: 1px solid #c9dcee; background: #eef4fa; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: #16324a; }
+/* Tahap 3: penilaian kedua */
+.bar { display: block; height: 8px; border-radius: 999px; background: var(--bg); overflow: hidden; margin-top: 6px; }
+.bar > i { display: block; height: 100%; background: var(--ok); }
+.big { color: var(--ink); font-size: 16px; }
+.late { color: var(--err); font-weight: 600; }
+.sp { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.sp-Open { background: #e9edf1; color: #46525e; } .sp-Done { background: #e2efda; color: #375623; }
+.sp-NotDone { background: #ffc7ce; color: #9c0006; } .sp-Diperpanjang { background: #fff2cc; color: #7f6000; }
+.prog { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+.pick2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pick2 button { font: inherit; font-size: 16px; font-weight: 700; padding: 14px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+.pick2 .on-Done { border-color: #548235; background: #e2efda; color: #375623; }
+.pick2 .on-NotDone { border-color: #c00000; background: #ffc7ce; color: #9c0006; }
+.check.boxed { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin: 12px 0 0; }
+.ph-saved { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 12px; }

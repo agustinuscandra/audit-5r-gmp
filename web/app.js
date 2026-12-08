@@ -1,4 +1,4 @@
-/* Audit 5R & GMP — aplikasi lapangan, Tahap 1–2 */
+/* Audit 5R & GMP — aplikasi lapangan, Tahap 1–3 */
 (function () {
   'use strict';
 
@@ -32,12 +32,13 @@
     open() {
       if (this._p) return this._p;
       this._p = new Promise((resolve, reject) => {
-        const r = indexedDB.open('audit5r', 1);
+        const r = indexedDB.open('audit5r', 2);
         r.onupgradeneeded = () => {
-          const d = r.result;
-          d.createObjectStore('sesi', { keyPath: 'uid' });
-          d.createObjectStore('temuan', { keyPath: 'uid' }).createIndex('sesiUid', 'sesiUid');
-          d.createObjectStore('kv');
+          const d = r.result, has = (n) => d.objectStoreNames.contains(n);
+          if (!has('sesi')) d.createObjectStore('sesi', { keyPath: 'uid' });
+          if (!has('temuan')) d.createObjectStore('temuan', { keyPath: 'uid' }).createIndex('sesiUid', 'sesiUid');
+          if (!has('kv')) d.createObjectStore('kv');
+          if (!has('nilai')) d.createObjectStore('nilai', { keyPath: 'uid' });   // Tahap 3: antrean penilaian kedua
         };
         r.onsuccess = () => resolve(r.result);
         r.onerror = () => reject(r.error);
@@ -271,6 +272,7 @@
         ${dash ? `<table class="tbl">${dash.areas.map((a) => `<tr><td>${esc(a.nama)}<div class="muted">${a.temuan} temuan${a.kritis ? ` · ${a.kritis} Kritis` : ''}</div></td><td class="num">${fmtPoin(a.poin)}<div>${predBadge(a.predikat)}</div></td></tr>`).join('')}</table>
         <p class="muted" style="margin:8px 0 0">Poin = 100 − (jumlah temuan bulan ini × 0,5). Predikat turun 1 tingkat bila ada temuan Kritis. Diperbarui ${esc(new Date(dash.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>`
         : '<p class="muted" style="margin:0">Memuat…</p>'}</div>
+      ${await pkHomeCard()}
       <div class="card"><h2>Laporan bulanan</h2><p>Laporan resmi Excel per area per bulan, untuk manajemen.</p><button class="btn" data-go="laporan">Buat laporan</button></div>
       ${riwayat.length ? `<div class="card"><h2>Riwayat sesi di HP ini</h2><ul class="list">${rows.join('')}</ul><p class="muted" style="margin:8px 0 0">Sesi selesai disimpan ${KEEP_DAYS} hari; temuannya masih bisa diedit atau dihapus.</p></div>` : ''}
       ${isKetuaMenu() ? `<div class="card menu"><h2>Menu Ketua${uji() ? ' <span class="muted">(data uji)</span>' : ''}</h2>
@@ -291,6 +293,10 @@
       const d = await api('dashboard', { bulan: bulanIni() });
       d.at = new Date().toISOString();
       await db.put('kv', d, 'dash|' + owner());
+      if (st.page === 'home') render();
+      const pk = await api('pkDaftar');
+      pk.at = new Date().toISOString();
+      await db.put('kv', pk, 'pkd|' + owner());
       if (st.page === 'home') render();
     } catch (e) { if (e.auth) toLogin(e.message); }
   }
@@ -405,11 +411,13 @@
   $('#camera').onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
-    if (!file || !st.draft || st.page !== 'temuan') return;
+    const target = st.page === 'temuan' ? st.draft : st.page === 'pkTemuan' ? st.pkDraft : null;
+    if (!file || !target) return;
+    if (st.page === 'pkTemuan') pkKeep();
     if ($('#fotoInfo')) $('#fotoInfo').textContent = 'Mengompres foto…';
     try {
       const ph = await compress(file);
-      st.draft.photos.push({ id: uid(), dataUrl: ph.dataUrl, w: ph.width, h: ph.height, up: false });
+      target.photos.push({ id: uid(), dataUrl: ph.dataUrl, w: ph.width, h: ph.height, up: false });
       render();
     } catch (err) {
       if ($('#fotoInfo')) $('#fotoInfo').textContent = 'Foto tidak bisa dibaca. Coba potret ulang.';
@@ -549,6 +557,7 @@
       box.innerHTML = `<h2>Pratinjau</h2>
         <div class="kpi"><div><b>${x.n}</b><span>temuan · ${esc(kunj)}</span></div><div><b>${fmtPoin(x.poin)}</b><span>Poin Awal</span></div></div>
         <p style="margin:12px 0 4px">Predikat: ${predBadge(x.predikat)}${x.cnt.Kritis ? ` <span class="muted">(turun 1 tingkat karena ${x.cnt.Kritis} temuan Kritis)</span>` : ''}</p>
+        ${x.akhir && x.n ? `<p style="margin:4px 0">Poin Akhir: ${x.akhir.tampil ? `<b style="color:var(--ink)">${fmtPoin(x.akhir.poin)}</b> ${predBadge(x.akhir.predikat)}${x.akhir.final ? '' : ' <span class="muted">(sementara)</span>'}` : `<span class="muted">${x.akhir.dinilai ? `— (${x.akhir.open} dari ${x.n} belum dinilai)` : 'menunggu penilaian kedua'}</span>`}</p>` : ''}
         ${x.n ? `<table class="tbl">${['Kritis', 'Serius', 'Major', 'Minor'].map((k) => `<tr><td><span class="badge k-${k}">${k}</span></td><td class="num">${x.cnt[k]}</td></tr>`).join('')}</table>` : `<p class="muted">Tidak ada temuan di area ini pada ${bulanLabel(p.bulan)}. Laporan tetap bisa dibuat.</p>`}
         <p class="muted" style="margin:8px 0 0">${x.site ? esc(x.site) : '<i>Nama pabrik / site belum diatur Ketua</i>'} · PIC ${esc(x.pic || '—')}</p>`;
     } catch (e) {
@@ -582,6 +591,239 @@
     } finally {
       if ($('#lapBtn')) $('#lapBtn').disabled = false;
     }
+  }
+
+  /* ---------- Penilaian kedua (Tahap 3) ---------- */
+  const ymdToDate = (s) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
+  const fmtD = (s) => s ? ymdToDate(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const ymdLocal = (d) => ym(d) + '-' + String(d.getDate()).padStart(2, '0');
+  const tambahHari = (s, n) => { const d = ymdToDate(s); d.setDate(d.getDate() + n); return ymdLocal(d); };
+  const hariIni = () => ymdLocal(new Date());
+  const spill = (s) => `<span class="sp sp-${s.replace(' ', '')}">${esc(s)}</span>`;
+  const pkpKey = (area, bulan) => 'pkp|' + owner() + '|' + area + '|' + bulan;
+  const pkfKey = (u) => 'pkf|' + owner() + '|' + u;
+  const batasAktif = (t) => (t.status === 'Diperpanjang' && t.batasBaru ? t.batasBaru : t.batas);
+  const lewatHari = (t) => {
+    if (t.status !== 'Open' && t.status !== 'Diperpanjang') return 0;
+    return Math.max(0, Math.round((ymdToDate(hariIni()) - ymdToDate(batasAktif(t))) / 86400000));
+  };
+
+  /** Sama dengan akhir_ di backend. */
+  function pkAkhir(ts) {
+    const c = (f) => ts.filter(f).length;
+    const open = c((t) => t.status === 'Open'), ext = c((t) => t.status === 'Diperpanjang'), done = c((t) => t.status === 'Done');
+    const nd = ts.length - open - done, kritisNd = c((t) => t.kategori === 'Kritis' && t.status !== 'Done' && t.status !== 'Open');
+    const poin = 100 - nd * 0.5;
+    let i = poin >= 95 ? 0 : poin >= 90 ? 1 : poin >= 85 ? 2 : 3;
+    if (kritisNd) i = Math.min(3, i + 1);
+    return { n: ts.length, open, ext, done, nd, dinilai: ts.length - open, tampil: ts.length > 0 && !open, final: !open && !ext, poin, predikat: PREDIKAT[i] };
+  }
+
+  /** Data periode dari HP + penilaian yang belum terupload di atasnya. */
+  async function pkMerged(area, bulan) {
+    const c = await db.get('kv', pkpKey(area, bulan));
+    if (!c) return null;
+    const loc = (await db.all('nilai')).filter((v) => v.owner === owner());
+    c.temuan = c.temuan.map((t) => {
+      const v = loc.find((x) => x.uid === t.uid);
+      if (!v || v.rev === v.syncedRev) return t;
+      const ext = v.status === 'Not Done' && v.perpanjang && !t.batasBaru;
+      return Object.assign({}, t, { status: ext ? 'Diperpanjang' : v.status, batasBaru: ext ? tambahHari(t.batas, 30) : t.batasBaru,
+        catatan: v.catatan, pending: true });
+    });
+    return c;
+  }
+
+  async function pkApplyResult(v, r) {
+    const key = pkpKey(v.area, v.bulan), c = await db.get('kv', key);
+    if (c) {
+      const t = c.temuan.find((x) => x.uid === v.uid);
+      if (t) Object.assign(t, { status: r.status, batasBaru: r.batasBaru, penilai: st.user.name, tglNilai: hariIni(), catatan: v.catatan, sesudahIds: r.photoIds });
+      await db.put('kv', c, key);
+    }
+    const f = (await db.get('kv', pkfKey(v.uid))) || { awal: [], at: new Date().toISOString() };
+    f.sesudah = v.photos.filter((p) => p.dataUrl).map((p) => ({ id: p.id, dataUrl: p.dataUrl }));
+    await db.put('kv', f, pkfKey(v.uid));
+  }
+
+  async function pkHomeCard() {
+    const d = await db.get('kv', 'pkd|' + owner());
+    if (!d) return '';
+    const lewat = d.perlu.reduce((a, p) => a + p.lewat, 0);
+    return `<div class="card"><h2>Penilaian kedua</h2>
+      <p>${d.perlu.length ? `${d.perlu.length} periode perlu dinilai` : 'Tidak ada yang perlu dinilai'}${lewat ? ` · <span class="late">${lewat} temuan lewat batas waktu</span>` : ''}</p>
+      <button class="btn" data-go="pkList">Buka penilaian kedua</button></div>`;
+  }
+
+  pages.pkList = async (p) => {
+    setTop('Penilaian kedua', uji() ? 'data uji' : ''); setFab(null);
+    const d = await db.get('kv', 'pkd|' + owner());
+    if (!d) return `<div class="card"><p class="muted" style="margin:0">${p.err ? esc(p.err) : 'Memuat…'}</p></div>`;
+    const loc = (await db.all('nilai')).filter((v) => v.owner === owner() && v.rev !== v.syncedRev);
+    const card = (x) => {
+      const a = x.akhir, wait = loc.filter((v) => v.area === x.area && v.bulan === x.bulan).length;
+      return `<li><button class="item plain" data-pk="${esc(x.area)}|${x.bulan}"><span><b>${esc(x.area)} · ${bulanLabel(x.bulan)}</b>
+        <span class="muted">${a.dinilai}/${x.n} dinilai${a.ext ? ` · ${a.ext} diperpanjang` : ''}${x.lewat ? ` · <span class="late">${x.lewat} lewat batas</span>` : ''}${wait ? ` · ⏳ ${wait} belum terupload` : ''}</span>
+        <span class="bar"><i style="width:${x.n ? a.dinilai / x.n * 100 : 0}%"></i></span></span>
+        <span class="muted" style="text-align:right">Poin Akhir<br><b class="big">${a.tampil ? fmtPoin(a.poin) : '—'}</b>${a.tampil && !a.final ? '<br>sementara' : ''}</span></button></li>`;
+    };
+    return `${await syncBar()}
+      <div class="card"><h2>Perlu dinilai</h2><ul class="list">${d.perlu.map(card).join('') || '<li class="muted">Tidak ada.</li>'}</ul></div>
+      <div class="card"><h2>Selesai</h2><ul class="list">${d.selesai.map(card).join('') || '<li class="muted">Belum ada.</li>'}</ul></div>
+      ${p.err ? `<p class="msg err">${esc(p.err)}</p>` : ''}
+      <div class="qa">Penilaian kedua ±1 bulan setelah audit, per area per bulan, oleh auditor mana pun. Buka periodenya sekali saat ada internet; setelah itu penilaian bisa dilakukan tanpa sinyal dan terupload otomatis.</div>`;
+  };
+  afterRender.pkList = (p) => {
+    bindCommon();
+    document.querySelectorAll('[data-pk]').forEach((b) => { const [area, bulan] = b.dataset.pk.split('|'); b.onclick = () => go('pkPeriode', { area, bulan, f: 'belum' }); });
+    if (p.fresh) return;
+    p.fresh = true;
+    api('pkDaftar').then(async (d) => {
+      d.at = new Date().toISOString(); await db.put('kv', d, 'pkd|' + owner());
+      if (st.page === 'pkList') render();
+    }).catch((e) => {
+      if (e.auth) return toLogin(e.message);
+      p.err = e.offline ? 'Tidak ada koneksi; menampilkan data terakhir di HP.' : e.message;
+      if (st.page === 'pkList') render();
+    });
+  };
+
+  pages.pkPeriode = async (p) => {
+    setTop(p.area, bulanLabel(p.bulan) + (uji() ? ' · data uji' : '')); setFab(null);
+    const c = await pkMerged(p.area, p.bulan);
+    if (!c) return `<div class="card"><p class="${p.err ? 'msg err' : 'muted'}" style="margin:0">${p.err ? esc(p.err) + ' Periode ini perlu dibuka sekali saat ada internet.' : 'Memuat…'}</p></div>`;
+    const ts = c.temuan, a = pkAkhir(ts), f = p.f || 'belum';
+    const cnt = { belum: ts.filter((t) => t.status === 'Open').length, ext: ts.filter((t) => t.status === 'Diperpanjang').length,
+      sudah: ts.filter((t) => t.status === 'Done' || t.status === 'Not Done').length };
+    const list = ts.filter((t) => f === 'semua' || (f === 'belum' && t.status === 'Open') || (f === 'ext' && t.status === 'Diperpanjang') || (f === 'sudah' && (t.status === 'Done' || t.status === 'Not Done')));
+    const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-f="${k}">${l}${k !== 'semua' ? ' (' + cnt[k] + ')' : ''}</button>`;
+    const fotos = await Promise.all(list.map((t) => db.get('kv', pkfKey(t.uid))));
+    return `<div class="card"><div class="kpi">
+        <div><b>${fmtPoin(c.poinAwal)}</b><span>Poin Awal</span><div>${predBadge(c.predikatAwal)}</div></div>
+        <div><b>${a.tampil ? fmtPoin(a.poin) : '—'}</b><span>Poin Akhir${a.tampil ? (a.final ? '' : ' (sementara)') : ` · ${a.open} belum dinilai`}</span><div>${a.tampil ? predBadge(a.predikat) : ''}</div></div></div>
+        <div class="prog"><span>Dinilai ${a.dinilai}/${a.n}</span><span>Not Done ${a.nd}${a.ext ? ` (${a.ext} diperpanjang)` : ''}</span></div>
+        <div class="bar"><i style="width:${a.n ? a.dinilai / a.n * 100 : 0}%"></i></div>
+        <p class="muted" style="margin:8px 0 0">PIC: ${esc(c.pic || '—')}</p></div>
+      ${await syncBar()}
+      <div class="chips">${chip('belum', 'Belum dinilai')}${chip('ext', 'Diperpanjang')}${chip('sudah', 'Sudah')}${chip('semua', 'Semua')}</div>
+      <div class="card"><ul class="list">${list.map((t, i) => `<li><button class="item" data-nilai="${esc(t.uid)}">
+          ${fotos[i] && fotos[i].awal[0] ? `<img class="thumb" src="${fotos[i].awal[0]}" alt="">` : `<span class="thumb" data-thumb="${esc(t.uid)}"></span>`}
+          <span><b>${esc(t.scope)}</b><span class="badge k-${t.kategori}">${t.kategori}</span>
+            <span class="muted"> · batas ${fmtD(batasAktif(t))}${lewatHari(t) ? ` <span class="late">(lewat ${lewatHari(t)} hari)</span>` : ''}</span></span>
+          <span style="text-align:right">${spill(t.status)}${t.pending ? '<br><span class="st wait">⏳</span>' : ''}</span></button></li>`).join('') || '<li class="muted">Tidak ada temuan di filter ini.</li>'}</ul></div>
+      ${p.err ? `<p class="msg err">${esc(p.err)}</p>` : ''}
+      <p class="muted">Poin Akhir = 100 − (Not Done × 0,5). Tampil setelah semua temuan dinilai; temuan yang diperpanjang dihitung Not Done sampai dinilai ulang. Predikat turun 1 tingkat bila masih ada temuan Kritis yang belum Done.</p>`;
+  };
+  afterRender.pkPeriode = (p) => {
+    bindCommon();
+    document.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { p.f = b.dataset.f; render(); }; });
+    document.querySelectorAll('[data-nilai]').forEach((b) => { b.onclick = () => pkOpen(p.area, p.bulan, b.dataset.nilai); });
+    if (p.fresh) { pkPrefetch(p); return; }
+    p.fresh = true;
+    api('pkPeriode', { area: p.area, bulan: p.bulan }).then(async (c) => {
+      c.at = new Date().toISOString(); await db.put('kv', c, pkpKey(p.area, p.bulan));
+      if (st.page === 'pkPeriode' && st.params === p) render();
+    }).catch((e) => {
+      if (e.auth) return toLogin(e.message);
+      p.err = e.offline ? 'Tidak ada koneksi; menampilkan data terakhir di HP.' : e.message;
+      if (st.page === 'pkPeriode' && st.params === p) render();
+    });
+  };
+
+  /** Unduh foto temuan satu per satu (untuk dipakai tanpa sinyal). */
+  let prefetching = false;
+  async function pkPrefetch(p) {
+    if (prefetching || !navigator.onLine) return;
+    prefetching = true;
+    try {
+      const c = await db.get('kv', pkpKey(p.area, p.bulan));
+      for (const t of (c ? c.temuan : [])) {
+        if (st.page !== 'pkPeriode' || st.params !== p) break;
+        if (await db.get('kv', pkfKey(t.uid))) continue;
+        const f = await api('pkFoto', { uid: t.uid });
+        await db.put('kv', { awal: f.awal, sesudah: f.sesudah, at: new Date().toISOString() }, pkfKey(t.uid));
+        const el = document.querySelector(`[data-thumb="${CSS.escape(t.uid)}"]`);
+        if (el && f.awal[0]) el.outerHTML = `<img class="thumb" src="${f.awal[0]}" alt="">`;
+      }
+    } catch (e) { /* coba lagi saat halaman dibuka lagi */ } finally { prefetching = false; }
+  }
+
+  async function pkOpen(area, bulan, u) {
+    const srv = (await db.get('kv', pkpKey(area, bulan))).temuan.find((x) => x.uid === u);   // keadaan di server
+    const v = await db.get('nilai', u), f = await db.get('kv', pkfKey(u));
+    const ids = srv.sesudahIds || [];
+    let photos;
+    if (v) photos = JSON.parse(JSON.stringify(v.photos));
+    else if (f && f.sesudah && f.sesudah.length === ids.length) photos = f.sesudah.map((x) => ({ id: x.id, dataUrl: x.dataUrl, up: true }));
+    else photos = ids.map((id) => ({ id, dataUrl: null, up: true }));   // foto lama tetap disimpan walau belum terunduh
+    st.pkDraft = {
+      area, bulan, uid: u,
+      ulang: !!srv.batasBaru,   // sudah pernah diperpanjang: ini penilaian ulang, tanpa perpanjangan lagi
+      status: v ? v.status : (srv.status === 'Done' || srv.status === 'Not Done') ? srv.status : null,
+      perpanjang: v ? !!v.perpanjang : false, catatan: v ? v.catatan : (srv.catatan || ''), photos
+    };
+    go('pkTemuan', { area, bulan, uid: u });
+  }
+  function pkKeep() { if ($('#pkCatatan') && st.pkDraft) st.pkDraft.catatan = $('#pkCatatan').value; }
+
+  pages.pkTemuan = async (p) => {
+    const d = st.pkDraft;
+    setFab(null);
+    if (!d || d.uid !== p.uid) { setTop('Nilai temuan'); return '<div class="card"><p class="muted" style="margin:0">Buka lagi dari daftar temuan.</p></div>'; }
+    setTop('Nilai temuan', p.area + ' · ' + bulanLabel(p.bulan));
+    const c = await pkMerged(p.area, p.bulan), t = c.temuan.find((x) => x.uid === p.uid), f = await db.get('kv', pkfKey(p.uid));
+    const awal = f && f.awal.length ? f.awal.map((u, i) => `<div class="ph-box"><img src="${u}" alt="Foto audit ${i + 1}"></div>`).join('')
+      : `<p class="muted" style="margin:0" id="awalInfo">${t.nFoto} foto belum terunduh${navigator.onLine ? '; memuat…' : ' (butuh internet)'}</p>`;
+    const after = d.photos.map((ph, i) => `<div class="ph-box">${ph.dataUrl ? `<img src="${ph.dataUrl}" alt="Foto sesudah ${i + 1}">` : '<span class="ph-saved">tersimpan</span>'}<button type="button" data-rm="${i}" aria-label="Hapus foto sesudah ${i + 1}">×</button></div>`).join('');
+    const batasBaru = tambahHari(t.batas, 30);
+    return `<div class="card">
+        <div class="field" style="margin-bottom:10px"><span>Foto saat audit</span><div class="photos">${awal}</div></div>
+        <p style="margin-bottom:6px"><b style="color:var(--ink)">${esc(t.scope)}</b> <span class="badge k-${t.kategori}">${t.kategori}</span> <span class="muted">${esc(t.aspek)}</span></p>
+        <p>${esc(t.uraian)}</p>
+        <p class="muted" style="margin:0">Audit ${fmtD(t.tgl)} oleh ${esc(t.auditor)} · batas waktu ${fmtD(t.batas)}${d.ulang ? ` · <b>diperpanjang s/d ${fmtD(t.batasBaru)}</b>` : ''}</p></div>
+      <div class="card">
+        <h2>${d.ulang ? 'Penilaian setelah perpanjangan' : 'Hasil penilaian kedua'}</h2>
+        <div class="pick2"><button type="button" class="${d.status === 'Done' ? 'on-Done' : ''}" data-st="Done">✓ Done</button>
+          <button type="button" class="${d.status === 'Not Done' ? 'on-NotDone' : ''}" data-st="Not Done">✗ Not Done</button></div>
+        ${d.status === 'Not Done' && !d.ulang ? `<label class="check boxed"><span>Perpanjang 30 hari<br><span class="muted">batas baru: ${fmtD(batasBaru)}</span></span><input id="pkExt" type="checkbox" ${d.perpanjang ? 'checked' : ''}></label>` : ''}
+        ${d.status === 'Not Done' && d.ulang ? '<p class="muted" style="margin:10px 0 0">Perpanjangan hanya 1 kali. Not Done ini menjadi hasil akhir.</p>' : ''}
+        <div class="field" style="margin-top:14px"><span>Foto sesudah perbaikan (opsional, ${d.photos.length}/4)</span>
+          <div class="photos">${after}${d.photos.length < 4 ? '<button type="button" class="ph-add" id="pkAddFoto">+ Foto</button>' : ''}</div>
+          <span class="muted" id="fotoInfo"></span></div>
+        <label class="field"><span>Catatan (opsional)</span><textarea id="pkCatatan" rows="2" maxlength="500" placeholder="mis. sudah diganti baru / menunggu kontraktor">${esc(d.catatan)}</textarea></label>
+        <button type="button" class="btn primary" id="pkSave" ${d.status ? '' : 'disabled'}>Simpan penilaian</button>
+        ${t.tglNilai ? `<p class="muted" style="margin:10px 0 0">Terakhir dinilai ${fmtD(t.tglNilai)} oleh ${esc(t.penilai)}. Boleh diubah; perubahan tercatat di Log.</p>` : ''}</div>`;
+  };
+  afterRender.pkTemuan = (p) => {
+    const d = st.pkDraft;
+    if (!d || d.uid !== p.uid) return;
+    document.querySelectorAll('[data-st]').forEach((b) => { b.onclick = () => { pkKeep(); d.status = b.dataset.st; if (d.status === 'Done') d.perpanjang = false; render(); }; });
+    if ($('#pkExt')) $('#pkExt').onchange = () => { d.perpanjang = $('#pkExt').checked; };
+    if ($('#pkAddFoto')) $('#pkAddFoto').onclick = () => { pkKeep(); $('#camera').click(); };
+    document.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { pkKeep(); d.photos.splice(+b.dataset.rm, 1); render(); }; });
+    $('#pkSave').onclick = pkSave;
+    if ($('#awalInfo') && navigator.onLine) {
+      api('pkFoto', { uid: p.uid }).then(async (f) => {
+        await db.put('kv', { awal: f.awal, sesudah: f.sesudah, at: new Date().toISOString() }, pkfKey(p.uid));
+        d.photos.forEach((ph) => { const s = f.sesudah.find((x) => x.id === ph.id); if (s && !ph.dataUrl) ph.dataUrl = s.dataUrl; });
+        if (st.page === 'pkTemuan' && st.pkDraft === d) { pkKeep(); render(); }
+      }).catch((e) => { if ($('#awalInfo')) $('#awalInfo').textContent = e.offline ? 'Foto belum terunduh (butuh internet).' : e.message; });
+    }
+  };
+  async function pkSave() {
+    pkKeep();
+    const d = st.pkDraft;
+    if (!d.status) return;
+    const prev = await db.get('nilai', d.uid);
+    await db.put('nilai', {
+      uid: d.uid, owner: owner(), area: d.area, bulan: d.bulan, status: d.status,
+      perpanjang: d.status === 'Not Done' && !d.ulang && !!d.perpanjang, catatan: (d.catatan || '').trim(),
+      photos: d.photos, waktu: new Date().toISOString(),
+      rev: (prev ? prev.rev : 0) + 1, syncedRev: prev ? prev.syncedRev : 0
+    });
+    st.pkDraft = null;
+    history.back();
+    sync();
   }
 
   /* ---------- Menu Ketua (tester: versi uji, data di sheet salinan) ---------- */
@@ -702,6 +944,7 @@
     const sesi = await mySesi();
     let n = sesi.filter((s) => !s.started || (s.status === 'selesai' && !s.closeSynced)).length;
     for (const t of await db.all('temuan')) if (t.owner === owner() && isDirty(t)) n++;
+    for (const v of await db.all('nilai')) if (v.owner === owner() && v.rev !== v.syncedRev) n++;
     return n;
   }
 
@@ -766,6 +1009,7 @@
           s.closeSynced = true; await db.put('sesi', s);
         }
       }
+      await syncNilai();
       await prune();
       st.syncMsg = '';
       if (st.page === 'home') refreshDashboard(true);
@@ -780,10 +1024,44 @@
   }
 
   async function refreshBars() {
-    if (['home', 'sesi'].includes(st.page)) render();
+    if (['home', 'sesi', 'pkList', 'pkPeriode'].includes(st.page)) render();
+  }
+
+  /** Kirim antrean penilaian kedua (aman dikirim ulang). */
+  async function syncNilai() {
+    for (const v of await db.all('nilai')) {
+      if (v.owner !== owner() || v.rev === v.syncedRev) continue;
+      const rev = v.rev;
+      let r;
+      try {
+        r = await api('pkSimpan', { uid: v.uid, status: v.status, perpanjang: !!v.perpanjang, catatan: v.catatan, waktu: v.waktu,
+          photos: v.photos.map((p) => (p.up ? { id: p.id } : { id: p.id, dataUrl: p.dataUrl })) });
+      } catch (e) {
+        if (!e.offline && !e.auth && /tidak ditemukan/i.test(e.message)) { await db.del('nilai', v.uid); continue; }   // temuan sudah dihapus
+        throw e;
+      }
+      await pkApplyResult(v, r);
+      const fresh = await db.get('nilai', v.uid);
+      if (!fresh) continue;
+      if (fresh.rev === rev) await db.del('nilai', v.uid);
+      else { fresh.syncedRev = rev; fresh.photos.forEach((p) => { if (r.photoIds.includes(p.id)) p.up = true; }); await db.put('nilai', fresh); }
+      refreshBars();
+    }
   }
 
   async function prune() {
+    // Data penilaian kedua yang disimpan untuk dipakai tanpa sinyal: buang yang tidak dibuka 60 hari.
+    const lim = new Date(Date.now() - 60 * 86400000).toISOString();
+    await db.tx('kv', 'readwrite', (s) => {
+      const req = s.openCursor();
+      req.onsuccess = () => {
+        const c = req.result;
+        if (!c) return;
+        if (/^pk[pf]\|/.test(String(c.key)) && c.value && c.value.at && c.value.at < lim) c.delete();
+        c.continue();
+      };
+      return null;
+    });
     const limit = new Date(Date.now() - KEEP_DAYS * 86400000).toISOString();
     for (const s of await mySesi()) {
       if (s.status !== 'selesai' || !s.closeSynced || s.selesai > limit) continue;

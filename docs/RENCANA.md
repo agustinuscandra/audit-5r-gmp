@@ -50,3 +50,12 @@ Setiap tahap baru dimulai setelah rancangannya dibahas dan disetujui.
 - Predikat: ≥95 Baik Sekali, ≥90 Baik, ≥85 Cukup, <85 Perlu Perbaikan; turun 1 tingkat bila ada temuan Kritis. Tampil di laporan dan di aplikasi.
 - Sheet Temuan: hanya foto pertama (di dalam sel). Batas waktu = tanggal audit + 1 bulan. PIC = PIC area.
 - Nama pabrik / site diatur Ketua di aplikasi. Salinan setiap laporan disimpan di folder Drive "Laporan".
+
+## Keputusan Tahap 3 (penilaian kedua)
+
+- Semua auditor boleh menilai Done / Not Done dan mengubah hasilnya (tercatat di Log); boleh kapan saja.
+- Foto sesudah perbaikan opsional (maks. 4); catatan opsional.
+- Perpanjangan 30 hari dipilih per temuan Not Done, hanya 1 kali; hasil penilaian setelah perpanjangan mengubah Poin Akhir dan menjadi hasil akhir.
+- Poin Akhir tampil setelah semua temuan dinilai; temuan yang diperpanjang dihitung Not Done (sementara) sampai dinilai ulang.
+- Hasil penilaian kedua masuk ke laporan bulan yang sama (bukan laporan terpisah).
+- Penilaian bisa dilakukan tanpa sinyal setelah periodenya dibuka sekali saat online.

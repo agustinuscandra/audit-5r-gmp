@@ -1,13 +1,14 @@
 /**
- * Audit 5R & GMP — Backend Tahap 1–2 (aplikasi audit lapangan + laporan Excel)
+ * Audit 5R & GMP — Backend Tahap 1–3 (audit lapangan, laporan Excel, penilaian kedua)
  *
  * File di project Apps Script:
  *   Code.gs        (file ini)
  *   Standar.gs     (35 scope awal)
  *   Laporan.gs     (Tahap 2: laporan resmi .xlsx)
+ *   Penilaian.gs   (Tahap 3: penilaian kedua)
  *   appsscript.json
  *
- * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md dan docs/TAHAP-2-SETUP.md
+ * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md, TAHAP-2-SETUP.md, TAHAP-3-SETUP.md
  */
 
 const SH = {
@@ -26,7 +27,9 @@ const HEADER = {
   SESI: ['Kode', 'Area', 'PIC', 'Auditor', 'Mulai', 'Selesai', 'Bulan', 'Status', 'Jumlah Temuan', 'UID'],
   TEMUAN: ['Kode', 'Waktu', 'Bulan', 'Area', 'Auditor', 'Kelompok', 'Scope ID', 'Scope', 'Kategori Standar',
     'Kategori', 'Alasan Ubah Kategori', 'Aspek 5R', 'Uraian', 'Foto 1', 'Foto 2', 'Foto 3', 'Foto 4',
-    'Jumlah Foto', 'Status', 'Diubah', 'Kode Sesi', 'UID', 'Sesi UID', 'File Foto'],
+    'Jumlah Foto', 'Status', 'Diubah', 'Kode Sesi', 'UID', 'Sesi UID', 'File Foto',
+    // Tahap 3 (ditambahkan otomatis di ujung kanan sheet lama oleh ensureTemuanCols_)
+    'Batas Waktu', 'Batas Perpanjangan', 'Tanggal Penilaian', 'Penilai', 'Catatan Penilaian', 'Foto Sesudah', 'File Foto Sesudah'],
   AUDITOR: ['Email', 'Nama', 'Peran', 'Aktif'],
   AREA: ['Area', 'PIC', 'Aktif'],
   STANDAR: ['ID', 'Kelompok', 'No', 'Scope', 'Kriteria', 'Kategori', 'Aktif'],
@@ -90,13 +93,15 @@ function setup() {
   ensureSheet_(ss, SH.SESI_UJI, HEADER.SESI, tabUji_);
   ensureSheet_(ss, SH.TEMUAN_UJI, HEADER.TEMUAN, function (sh) { formatTemuan_(sh); tabUji_(sh); });
   ensureUjiMaster_(ss);
+  ensureTemuanCols_(ss.getSheetByName(SH.TEMUAN));
+  ensureTemuanCols_(ss.getSheetByName(SH.TEMUAN_UJI));
 
   ['Sheet1', 'Lembar1'].forEach(function (n) {
     const s = ss.getSheetByName(n);
     if (s && ss.getSheets().length > 1) ss.deleteSheet(s);
   });
 
-  Logger.log('Selesai (Tahap 1–2).');
+  Logger.log('Selesai (Tahap 1–3).');
   Logger.log('Database : ' + ss.getUrl());
   Logger.log('Folder   : ' + folder.getUrl());
 }
@@ -105,6 +110,7 @@ function ensureSheet_(ss, name, header, onCreate) {
   let sh = ss.getSheetByName(name);
   if (sh) return sh;
   sh = ss.insertSheet(name);
+  if (sh.getMaxColumns() < header.length) sh.insertColumnsAfter(sh.getMaxColumns(), header.length - sh.getMaxColumns());
   sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#e8eef6');
   sh.setFrozenRows(1);
   if (onCreate) onCreate(sh);
@@ -116,6 +122,9 @@ function formatTemuan_(sh) {
   sh.setColumnWidth(C.TEMUAN['Uraian'], 260);
   sh.setColumnWidth(C.TEMUAN['Scope'], 200);
   sh.hideColumns(C.TEMUAN['UID'], 3);   // UID, Sesi UID, File Foto: untuk sistem
+  sh.setColumnWidth(C.TEMUAN['Foto Sesudah'], 150);
+  sh.setColumnWidth(C.TEMUAN['Catatan Penilaian'], 220);
+  sh.hideColumns(C.TEMUAN['File Foto Sesudah']);
 }
 
 function tabUji_(sh) { sh.setTabColor('#d08a00'); }
@@ -149,7 +158,7 @@ function ensureUjiMaster_(ss) {
 /* ================================================================== */
 
 function doGet() {
-  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 2 });
+  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 3 });
 }
 
 function doPost(e) {
@@ -169,6 +178,10 @@ function doPost(e) {
       case 'temuanSave': result = temuanSave_(user, d); break;
       case 'temuanDelete': result = temuanDelete_(user, d); break;
       case 'laporanInfo': result = laporanInfo_(user, d); break;
+      case 'pkDaftar': result = pkDaftar_(user); break;
+      case 'pkPeriode': result = pkPeriode_(user, d); break;
+      case 'pkFoto': result = pkFoto_(user, d); break;
+      case 'pkSimpan': result = pkSimpan_(user, d); break;
       case 'laporanBuat': result = laporanBuat_(user, d); break;
       case 'adminData': requireKetua_(user); result = adminData_(user); break;
       case 'adminSave': requireKetua_(user); result = adminSave_(user, d); break;
@@ -393,6 +406,7 @@ function temuanSave_(user, d) {
   if (!photos.length) throw new Error('Minimal 1 foto.');
   const sc = readMaster_(true, user).standar.find(function (s) { return s.id === d.scopeId; });
   if (!sc) throw new Error('Scope tidak dikenal: ' + d.scopeId);
+  ensureTemuanCols_(temuanSheet_(user));
 
   return withLock_(function () {
     const ssh = sesiSheet_(user);
@@ -440,6 +454,7 @@ function temuanSave_(user, d) {
     const f1 = C.TEMUAN['Foto 1'];
     sh.getRange(row, 1, 1, vals.length).setValues([vals]);
     sh.getRange(row, f1 + MAX_FOTO, 1, after.length).setValues([after]);
+    sh.getRange(row, C.TEMUAN['Batas Waktu']).setValue(tambahBulan_(tanggal_(t))).setNumberFormat('dd-mm-yyyy');
 
     // Foto di dalam sel: tulis ulang hanya bila susunan foto berubah.
     const order = photos.map(function (p) { return p.id; });
@@ -461,6 +476,7 @@ function temuanSave_(user, d) {
 }
 
 function temuanDelete_(user, d) {
+  ensureTemuanCols_(temuanSheet_(user));
   return withLock_(function () {
     const sh = temuanSheet_(user);
     const row = findRow_(sh, C.TEMUAN['UID'], d.uid);
@@ -468,6 +484,8 @@ function temuanDelete_(user, d) {
     const r = sh.getRange(row, 1, 1, HEADER.TEMUAN.length).getValues()[0];
     const files = JSON.parse(r[C.TEMUAN['File Foto'] - 1] || '{}');
     Object.keys(files).forEach(function (k) { trash_(files[k]); });
+    const after = JSON.parse(r[C.TEMUAN['File Foto Sesudah'] - 1] || '{}');
+    Object.keys(after).forEach(function (k) { trash_(after[k]); });
     sh.deleteRow(row);
     updateJumlah_(user, r[C.TEMUAN['Sesi UID'] - 1]);
     log_(user, 'Hapus temuan', r[0], [r[C.TEMUAN['Area'] - 1], r[C.TEMUAN['Scope'] - 1],
