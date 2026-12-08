@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f3d5e">
 <meta name="robots" content="noindex">
-<title>Mockup Tahap 1 · Audit 5R &amp; GMP</title>
+<title>Mockup Tahap 1–3 · Audit 5R &amp; GMP</title>
 <style>
 :root{--navy:#0f3d5e;--navy2:#1d5b86;--ink:#1b2430;--muted:#5d6b7a;--line:#d6dde5;--bg:#f2f5f8;--ok:#1f7a4d;--warn:#8a5a00;
 --Minor:#3b82c4;--Major:#d08a00;--Serius:#d4572a;--Kritis:#b42318;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
@@ -57,11 +57,20 @@ select,textarea,input[type=text],input[type=search]{width:100%;font:inherit;font
 .pred{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;margin-top:3px;white-space:nowrap}
 .pred.p0{background:#e2efda;color:#375623}.pred.p1{background:#ddebf7;color:#1f4e78}.pred.p2{background:#fff2cc;color:#7f6000}.pred.p3{background:#ffc7ce;color:#9c0006}
 .menu a{display:flex;justify-content:space-between;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px;cursor:pointer}
-.qa{border-left:4px solid var(--navy2);background:#eef4fa;border-radius:8px;padding:10px 12px;font-size:13px;color:#16324a}
+.qa{border:1px solid #c9dcee;background:#eef4fa;border-radius:10px;padding:10px 12px;font-size:13px;color:#16324a}
+.sp{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.sp-Open{background:#e9edf1;color:#46525e}.sp-Done{background:#e2efda;color:#375623}.sp-NotDone{background:#ffc7ce;color:#9c0006}.sp-Diperpanjang{background:#fff2cc;color:#7f6000}
+.late{color:#b42318;font-weight:600}
+.pick2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick2 button{font:inherit;font-size:16px;font-weight:700;padding:14px;border-radius:10px;border:2px solid var(--line);background:#fff;cursor:pointer;color:var(--ink)}
+.pick2 .on-Done{border-color:#548235;background:#e2efda;color:#375623}.pick2 .on-NotDone{border-color:#c00000;background:#ffc7ce;color:#9c0006}
+.ph-after{background:linear-gradient(135deg,#9cc29a,#6d9bb0)}
+.check{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;background:var(--bg);border-radius:10px;padding:10px 12px}.check input{width:24px;height:24px;flex:0 0 auto}
+.prog{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin:8px 0 4px}
 </style>
 </head>
 <body>
-<div class="mock">MOCKUP Tahap 1–2 · data contoh, tidak tersimpan ke mana pun</div>
+<div class="mock">MOCKUP Tahap 1–3 · data contoh, tidak tersimpan ke mana pun</div>
 <header class="top">
   <button id="back" aria-label="Kembali" hidden>‹</button>
   <h1 id="title">Audit 5R &amp; GMP</h1>
@@ -85,9 +94,46 @@ const st = {
   site:'PT Contoh Tekstil – Pabrik Bandung', lapArea:0, lapBulan:0
 };
 // Predikat persis seperti contoh laporan: turun 1 tingkat bila ada temuan Kritis
-const PRED = ['Baik Sekali','Baik','Cukup','Perlu Perbaikan'];
+var PRED = ['Baik Sekali','Baik','Cukup','Perlu Perbaikan'];
 function predikat(n, kritis){ const p=100-n*0.5; let i = p>=95?0 : p>=90?1 : p>=85?2 : 3; if(kritis>0) i=Math.min(3,i+1); return PRED[i]; }
 const predBadge = (n,k) => { const t=predikat(n,k); return `<span class="pred p${PRED.indexOf(t)}">${t}</span>`; };
+/* ---- Data contoh Tahap 3 (penilaian kedua). Hari ini dianggap 8 Des 2026. ---- */
+const T = (scope,kat,aspek,uraian,tgl,batas,status,extra) => Object.assign({scope,kat,aspek,uraian,tgl,batas,status,batasBaru:'',fotoSesudah:0,catatan:'',up:true,lewat:0}, extra||{});
+st.pk = [
+ {area:'Gudang Bahan Baku', bulan:'November 2026', pic:'Pak Hendra', poinAwal:94, kritis:1, temuan:[
+  T('Bahan B3','Kritis','Rapi','Drum bahan kimia (B3) disimpan berdampingan dengan karung bahan baku tanpa sekat dan tanpa label bahaya.','3 Nov','3 Des','Done',{fotoSesudah:1,penilai:'Dewi',tglNilai:'4 Des'}),
+  T('Fasilitas K3 (APAR, Hydrant, Kotak P3K)','Serius','Rawat','APAR di dekat pintu loading expired dan terhalang palet.','3 Nov','3 Des','Done',{penilai:'Dewi',tglNilai:'4 Des'}),
+  T('Sistem FIFO Bahan Baku','Serius','Rapi','Bahan baku kedatangan November diambil lebih dulu dari stok Oktober.','3 Nov','3 Des','Done',{fotoSesudah:1,penilai:'Agus',tglNilai:'4 Des'}),
+  T('Lantai','Major','Resik','Lantai lorong rak C retak dan cat terkelupas.','3 Nov','3 Des','Diperpanjang',{batasBaru:'2 Jan 2027',penilai:'Agus',tglNilai:'4 Des',catatan:'Menunggu kontraktor sipil.'}),
+  T('Langit-Langit / Plafon','Major','Rawat','Plafon di atas rak A berlubang, terlihat bekas rembesan air.','3 Nov','3 Des','Open',{lewat:5}),
+  T('Layout','Major','Rapi','Layout gudang yang ditempel belum sesuai posisi rak terbaru.','3 Nov','3 Des','Open',{lewat:5}),
+  T('Checklist kebersihan','Major','Rajin','Checklist kebersihan minggu ke-4 Oktober tidak diisi.','3 Nov','3 Des','Open',{lewat:5}),
+  T('Penumpukan barang','Major','Rapi','Tumpukan karung melebihi tinggi maksimum.','17 Nov','17 Des','Open'),
+  T('Tempat sampah','Minor','Resik','Tempat sampah di area istirahat tidak bertutup.','17 Nov','17 Des','Open'),
+  T('Alat kebersihan','Minor','Ringkas','Sapu dan alat pel disimpan di lorong.','17 Nov','17 Des','Open'),
+  T('Kebersihan karyawan','Major','Rajin','Dua operator forklift tidak memakai penutup kepala.','17 Nov','17 Des','Open'),
+  T('Alat angkut','Minor','Ringkas','Hand pallet rusak masih diletakkan di area kerja.','17 Nov','17 Des','Open')]},
+ {area:'Dyeing', bulan:'November 2026', pic:'Bu Sari', poinAwal:97.5, kritis:0, temuan:[
+  T('Saluran air / drainase','Major','Resik','Saluran pembuangan mesin jet dyeing tersumbat.','10 Nov','10 Des','Open'),
+  T('Label bahan kimia','Serius','Rapi','Jerigen obat warna tanpa label nama dan tanggal.','10 Nov','10 Des','Open'),
+  T('Pencahayaan','Minor','Rawat','Dua lampu di area mesin 4 mati.','10 Nov','10 Des','Open'),
+  T('APD','Major','Rajin','Operator tidak memakai sarung tangan saat menuang obat.','10 Nov','10 Des','Open'),
+  T('Kebersihan lantai','Minor','Resik','Tumpahan obat warna di lantai belum dibersihkan.','10 Nov','10 Des','Open')]},
+ {area:'Finishing', bulan:'Oktober 2026', pic:'Pak Rudi', poinAwal:98, kritis:0, temuan:[
+  T('Penumpukan barang','Major','Rapi','Gulungan kain di lorong.','8 Okt','8 Nov','Done',{penilai:'Agus',tglNilai:'7 Nov'}),
+  T('Tempat sampah','Minor','Resik','Tempat sampah penuh.','8 Okt','8 Nov','Done',{penilai:'Agus',tglNilai:'7 Nov'}),
+  T('Pencahayaan','Minor','Rawat','Lampu inspeksi kain redup.','8 Okt','8 Nov','Not Done',{penilai:'Agus',tglNilai:'7 Nov'}),
+  T('Layout','Major','Rapi','Denah mesin belum diperbarui.','8 Okt','8 Nov','Done',{penilai:'Dewi',tglNilai:'7 Nov'})]}
+];
+const PRED_I = p => p>=95?0:p>=90?1:p>=85?2:3;
+/** Poin Akhir: tampil setelah tidak ada yang Open; Diperpanjang dihitung Not Done (sementara) sampai dinilai ulang. */
+function akhir(pr){
+  const t=pr.temuan, open=t.filter(x=>x.status==='Open').length, nd=t.filter(x=>x.status==='Not Done'||x.status==='Diperpanjang').length;
+  const ext=t.filter(x=>x.status==='Diperpanjang').length, kritisND=t.filter(x=>x.kat==='Kritis'&&x.status!=='Done').length;
+  const poin=100-nd*0.5; let i=PRED_I(poin); if(kritisND) i=Math.min(3,i+1);
+  return {open, nd, ext, dinilai:t.length-open, poin, pred:PRED[i], final:!open&&!ext};
+}
+const spill = s => `<span class="sp sp-${s.replace(' ','')}">${s}</span>`;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -108,6 +154,8 @@ home(){
   return `${active}
   <div class="card"><h2>Poin area bulan ini</h2><table class="tbl">${rows}</table>
   <p class="muted" style="margin-top:8px">Poin = 100 − (jumlah temuan bulan ini × 0,5). Kunjungan ke-2 di bulan yang sama ikut dijumlah. Predikat turun 1 tingkat bila ada temuan Kritis.</p></div>
+  ${(()=>{const perlu=st.pk.filter(p=>akhir(p).open||akhir(p).ext);const lewat=st.pk.reduce((a,p)=>a+p.temuan.filter(t=>t.status==='Open'&&t.lewat).length,0);
+    return `<div class="card"><h2>Penilaian kedua</h2><p>${perlu.length} periode perlu dinilai${lewat?` · <span class="late">${lewat} temuan lewat batas waktu</span>`:''}</p><button class="btn" onclick="go('pkList')">Buka penilaian kedua</button></div>`;})()}
   <div class="card"><h2>Laporan bulanan</h2><p>Laporan resmi Excel per area per bulan, untuk manajemen.</p><button class="btn" onclick="go('laporan')">Buat laporan</button></div>
   <div class="card menu"><h2>Menu Ketua</h2>
    <a onclick="go('ketuaAuditor')">Auditor <span>›</span></a>
@@ -196,7 +244,7 @@ laporan(){
   setTop('Laporan bulanan'); setFab(null);
   const BUL=['Desember 2026','November 2026'];
   const a=AREAS[st.lapArea], dec=st.lapBulan===0;
-  const n=dec?st.bulan[a.nama]:[9,15,3,2][st.lapArea], k=dec?st.kritis[a.nama]:0;
+  const n=dec?st.bulan[a.nama]:[12,5,0,0][st.lapArea], k=dec?st.kritis[a.nama]:[1,0,0,0][st.lapArea];
   const contoh = dec && st.lapArea===0;  // data contoh = file mockup .xlsx
   const tk = contoh ? [1,2,6,3] : null;
   const opt=(arr,sel)=>arr.map((v,i)=>`<option value="${i}" ${i===sel?'selected':''}>${esc(v)}</option>`).join('');
@@ -206,6 +254,8 @@ laporan(){
    <div class="card"><h2>Pratinjau</h2>
     ${n?`<div class="kpi"><div><b>${n}</b><span>temuan${contoh?' · 2 kunjungan (3 &amp; 17 Des)':''}</span></div><div><b>${poin(n)}</b><span>Poin Awal</span></div></div>
     <p style="margin:12px 0 4px">Predikat: ${predBadge(n,k)}${k?` <span class="muted">(turun 1 tingkat karena ${k} temuan Kritis)</span>`:''}</p>
+    ${(()=>{const pr=st.pk.find(x=>x.area===a.nama&&x.bulan===BUL[st.lapBulan]); if(!pr) return '<p class="muted" style="margin:4px 0">Poin Akhir: menunggu penilaian kedua.</p>';
+      const z=akhir(pr); return `<p style="margin:4px 0">Poin Akhir: ${z.open?`<span class="muted">— (${z.open} dari ${pr.temuan.length} belum dinilai)</span>`:`<b style="color:var(--ink)">${poin(z.nd)}</b> <span class="pred p${PRED.indexOf(z.pred)}">${z.pred}</span>${z.ext?' <span class="muted">(sementara)</span>':''}`}</p>`;})()}
     ${tk?`<table class="tbl" style="margin-top:6px">${['Kritis','Serius','Major','Minor'].map((t,i)=>`<tr><td><span class="badge k-${t}">${t}</span></td><td>${tk[i]}</td></tr>`).join('')}</table>`:''}
     <p class="muted" style="margin-top:8px">${esc(st.site)} · PIC ${esc(a.pic)}</p>`
     :`<p>Tidak ada temuan di area ini pada ${BUL[st.lapBulan]}. Laporan tetap bisa dibuat (Poin 100, Baik Sekali).</p>`}
@@ -214,6 +264,58 @@ laporan(){
    <button class="btn primary" onclick="unduhLaporan(${contoh})">Unduh laporan (.xlsx)</button>
    <div class="qa">Isi file: Ringkasan Eksekutif · Temuan (foto pertama di sel) · Prioritas Perbaikan · Rekap &amp; Penilaian · Standar 5R &amp; GMP · Metode Penilaian.
    Salinannya otomatis tersimpan di folder Drive <b>Laporan</b>. Membuat ulang laporan di bulan yang sama menimpa salinan lama. Semua auditor boleh membuat laporan.</div>`;
+},
+/* ---------------- 9. Penilaian kedua (TAHAP 3) ---------------- */
+pkList(){
+  setTop('Penilaian kedua'); setFab(null);
+  const card=(p,i)=>{const a=akhir(p),n=p.temuan.length,lewat=p.temuan.filter(t=>t.status==='Open'&&t.lewat).length;
+    return `<li><button class="item" style="grid-template-columns:1fr auto" onclick="st.pkI=${i};st.pkF='belum';go('pkPeriode')"><span><b>${esc(p.area)} · ${p.bulan}</b>
+      <span class="muted">${a.dinilai}/${n} dinilai${a.ext?` · ${a.ext} diperpanjang`:''}${lewat?` · <span class="late">${lewat} lewat batas</span>`:''}</span>
+      <div class="bar" style="margin-top:6px"><i style="width:${a.dinilai/n*100}%;background:var(--ok)"></i></div></span>
+      <span class="muted" style="text-align:right">Poin Akhir<br><b style="color:var(--ink);font-size:15px">${a.open?'—':poin(a.nd)}</b>${a.final?'':a.open?'':'<br>sementara'}</span></button></li>`};
+  const aktif=st.pk.map((p,i)=>[p,i]).filter(([p])=>!akhir(p).final), selesai=st.pk.map((p,i)=>[p,i]).filter(([p])=>akhir(p).final);
+  return `<div class="card"><h2>Perlu dinilai</h2><ul class="list">${aktif.map(([p,i])=>card(p,i)).join('')||'<li class="muted">Tidak ada.</li>'}</ul></div>
+   <div class="card"><h2>Selesai</h2><ul class="list">${selesai.map(([p,i])=>card(p,i)).join('')||'<li class="muted">Belum ada.</li>'}</ul></div>
+   <div class="qa">Penilaian kedua dilakukan ±1 bulan setelah audit, per area per bulan, oleh auditor mana pun. Daftar temuan disimpan di HP saat dibuka, jadi penilaian bisa dilakukan tanpa sinyal dan terupload otomatis seperti temuan.</div>`;
+},
+pkPeriode(){
+  const p=st.pk[st.pkI], a=akhir(p); setTop(p.area, p.bulan+' · PIC '+p.pic); setFab(null);
+  const f=st.pkF, list=p.temuan.map((t,i)=>[t,i]).filter(([t])=>f==='semua'||(f==='belum'&&t.status==='Open')||(f==='ext'&&t.status==='Diperpanjang')||(f==='sudah'&&(t.status==='Done'||t.status==='Not Done')));
+  const c=k=>p.temuan.filter(t=>k==='belum'?t.status==='Open':k==='ext'?t.status==='Diperpanjang':t.status==='Done'||t.status==='Not Done').length;
+  const chip=(k,l)=>`<button class="chip ${f===k?'on':''}" onclick="st.pkF='${k}';render()">${l}${k!=='semua'?' ('+c(k)+')':''}</button>`;
+  return `<div class="card"><div class="kpi">
+     <div><b>${poin(p.temuan.length)}</b><span>Poin Awal</span><div>${predBadge(p.temuan.length,p.kritis)}</div></div>
+     <div><b>${a.open?'—':poin(a.nd)}</b><span>Poin Akhir${a.open?` · ${a.open} belum dinilai`:a.ext?' (sementara)':''}</span><div>${a.open?'':`<span class="pred p${PRED.indexOf(a.pred)}">${a.pred}</span>`}</div></div></div>
+    <div class="prog"><span>Dinilai ${a.dinilai}/${p.temuan.length}</span><span>Not Done ${a.nd}${a.ext?` (${a.ext} diperpanjang)`:''}</span></div>
+    <div class="bar"><i style="width:${a.dinilai/p.temuan.length*100}%;background:var(--ok)"></i></div></div>
+   <div class="qbar done"><span>✓ Semua penilaian sudah terupload</span></div>
+   <div class="chips">${chip('belum','Belum dinilai')}${chip('ext','Diperpanjang')}${chip('sudah','Sudah')}${chip('semua','Semua')}</div>
+   <div class="card"><ul class="list">${list.map(([t,i])=>`<li><button class="item" onclick="pkOpen(${i})">
+     <span class="thumb"></span>
+     <span><b>${esc(t.scope)}</b><span class="badge k-${t.kat}">${t.kat}</span>
+       <span class="muted"> · batas ${t.batasBaru||t.batas}${t.lewat&&t.status==='Open'?` <span class="late">(lewat ${t.lewat} hari)</span>`:''}</span></span>
+     ${spill(t.status)}</button></li>`).join('')||'<li class="muted">Tidak ada temuan di filter ini.</li>'}</ul></div>
+   <p class="muted">Poin Akhir = 100 − (Not Done × 0,5). Tampil setelah semua temuan dinilai; temuan yang diperpanjang dihitung Not Done sampai dinilai ulang. Predikat turun 1 tingkat bila masih ada temuan Kritis yang belum Done.</p>`;
+},
+pkTemuan(){
+  const p=st.pk[st.pkI], t=p.temuan[st.pkT], d=st.pkD; setTop('Nilai temuan', p.area+' · '+p.bulan); setFab(null);
+  const ulang = t.status==='Diperpanjang' || (t.batasBaru && t.status!=='Open');
+  const after=Array.from({length:d.foto},()=>`<div class="ph-box ph-after"><button aria-label="Hapus foto" onclick="st.pkD.foto--;render()">×</button></div>`).join('');
+  return `<div class="card">
+    <div class="field" style="margin-bottom:10px"><span>Foto saat audit</span><div class="photos"><div class="ph-box"></div><div class="ph-box"></div></div></div>
+    <p style="margin-bottom:6px"><b style="color:var(--ink)">${esc(t.scope)}</b> <span class="badge k-${t.kat}">${t.kat}</span> <span class="muted">${t.aspek}</span></p>
+    <p>${esc(t.uraian)}</p>
+    <p class="muted" style="margin:0">Audit ${t.tgl} · batas waktu ${t.batas}${t.batasBaru?` · <b>diperpanjang s/d ${t.batasBaru}</b>`:''}</p></div>
+   <div class="card">
+    <h2>${ulang?'Penilaian setelah perpanjangan':'Hasil penilaian kedua'}</h2>
+    <div class="pick2"><button class="${d.status==='Done'?'on-Done':''}" onclick="st.pkD.status='Done';st.pkD.ext=false;render()">✓ Done</button>
+      <button class="${d.status==='Not Done'?'on-NotDone':''}" onclick="st.pkD.status='Not Done';render()">✗ Not Done</button></div>
+    ${d.status==='Not Done'&&!ulang?`<label class="check" style="margin:12px 0 0"><span>Perpanjang 30 hari<br><span class="muted">batas baru: ${t.batas==='3 Des'?'2 Jan 2027':'16 Jan 2027'}</span></span><input type="checkbox" ${d.ext?'checked':''} onchange="st.pkD.ext=this.checked;render()"></label>`:''}
+    ${d.status==='Not Done'&&ulang?'<p class="muted" style="margin:10px 0 0">Perpanjangan hanya 1 kali. Not Done ini menjadi hasil akhir.</p>':''}
+    <div class="field" style="margin-top:14px"><span>Foto sesudah perbaikan (opsional, ${d.foto}/4)</span><div class="photos">${after}${d.foto<4?'<button class="ph-add" onclick="st.pkD.foto++;render()">+ Foto</button>':''}</div></div>
+    <label class="field"><span>Catatan (opsional)</span><textarea rows="2" placeholder="mis. sudah diganti baru / menunggu kontraktor" oninput="st.pkD.catatan=this.value">${esc(d.catatan)}</textarea></label>
+    <button class="btn primary" onclick="pkSave()" ${d.status?'':'disabled'}>Simpan penilaian</button>
+    ${t.status!=='Open'?`<p class="muted" style="margin:10px 0 0">Terakhir dinilai ${t.tglNilai||''} oleh ${t.penilai||'Anda'}. Boleh diubah; perubahan tercatat di Log.</p>`:''}</div>`;
 },
 /* ---------------- 7. Menu Ketua ---------------- */
 ketuaAuditor(){ setTop('Auditor'); setFab('+ Tambah auditor',()=>alert('Mockup: form email Gmail + nama + peran'));
@@ -251,6 +353,12 @@ function saveTemuan(){
 }
 function hapusTemuan(){ if(confirm('Hapus temuan ini? (juga dihapus dari Sheet bila sudah terupload)')){ st.sesi.temuan.splice(st.editIdx,1); back(); } }
 function uploadAll(){ st.sesi.temuan.forEach(t=>t.up=true); render(); }
+function pkOpen(i){ const t=st.pk[st.pkI].temuan[i]; st.pkT=i;
+  st.pkD={status: t.status==='Diperpanjang'?null : t.status==='Open'?null : t.status, ext:false, foto:t.fotoSesudah, catatan:t.catatan}; go('pkTemuan'); }
+function pkSave(){ const t=st.pk[st.pkI].temuan[st.pkT], d=st.pkD;
+  if(d.status==='Not Done'&&d.ext&&!t.batasBaru){ t.status='Diperpanjang'; t.batasBaru = t.batas==='3 Des'?'2 Jan 2027':'16 Jan 2027'; }
+  else t.status=d.status;
+  t.fotoSesudah=d.foto; t.catatan=d.catatan; t.penilai='Agus'; t.tglNilai='8 Des'; back(); }
 function unduhLaporan(contoh){
   const w=document.getElementById('lapWait'); w.style.display='block';
   setTimeout(()=>{ w.style.display='none';
