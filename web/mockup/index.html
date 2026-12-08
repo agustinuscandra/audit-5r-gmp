@@ -73,6 +73,18 @@ select,textarea,input[type=text],input[type=search]{width:100%;font:inherit;font
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tiles div{background:var(--bg);border-radius:10px;padding:10px}.tiles b{display:block;font-size:22px}.tiles span{font-size:12px;color:var(--muted)}
 .rank td:first-child{width:22px;color:var(--muted);font-weight:700}
 svg text{font-family:inherit}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+.dt{width:100%;border-collapse:collapse;font-size:13px}.dt th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:6px;border-bottom:1px solid var(--line)}.dt td{padding:8px 6px;border-bottom:1px solid var(--line)}.dt td{white-space:nowrap}.dt .r{text-align:right;font-variant-numeric:tabular-nums}.dt tbody tr:hover{background:var(--bg)}
+@media (min-width:1000px){
+ body.wide main{max-width:1320px;padding:20px 24px 60px}
+ .dash{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start}
+ .dash>*{grid-column:span 12}.dash .s3{grid-column:span 3}.dash .s5{grid-column:span 5}.dash .s6{grid-column:span 6}.dash .s7{grid-column:span 7}
+ .dash .fbar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+ .dash .fbar label{font-size:13px;font-weight:600;color:var(--muted)}.dash .fbar .seg{width:360px}.dash .fbar select{width:220px;font-size:14px;padding:8px 10px}
+ .dash .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.dash .kpi>div>span{display:block;font-size:13px;color:var(--muted)}.dash .kpi b{display:block;font-size:30px;margin:4px 0;font-variant-numeric:tabular-nums}.dash .kpi small{font-size:12px;color:var(--muted)}
+ .dash .ch{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.dash .ch h2{margin:0}.dash .ch .seg{width:300px}
+ .dash .card{padding:18px}
+}
 .prog{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin:8px 0 4px}
 </style>
 </head>
@@ -286,66 +298,92 @@ laporan(){
 },
 /* ---------------- 10. Dashboard (TAHAP 4) ---------------- */
 dashboard(){
+  const wide = innerWidth>=1000;
+  document.body.classList.toggle('wide', wide);
   setTop('Dashboard', 'Jul – Des 2026 · 6 bulan'); setFab(null);
   st.dB = st.dB ?? 4; st.dMode = st.dMode || 'awal'; st.dArea = st.dArea || 'Semua area';
-  const A = Object.keys(DASH), bi = st.dB;
+  const A = Object.keys(DASH), bi = st.dB, f1=v=>v.toFixed(1).replace('.',',');
   const pa = (a,i)=>100-DASH[a].n[i]*0.5, pk=(a,i)=>DASH[a].nd[i]==null?null:100-DASH[a].nd[i]*0.5;
   const pred=(p,k)=>{let i=PRED_I(p); if(k) i=Math.min(3,i+1); return PRED[i];};
   const badge=t=>`<span class="pred p${PRED.indexOf(t)}">${t}</span>`;
+  const dot=a=>`<i class="dot" style="background:var(--${DASH[a].c})"></i>`;
+  const segB = `<div class="seg">${BLN_L.map((m,i)=>`<button class="${i===bi?'on':''}" onclick="st.dB=${i};render()">${m}</button>`).join('')}</div>`;
+  const segM = `<div class="seg"><button class="${st.dMode==='awal'&&!st.dTabel?'on':''}" onclick="st.dMode='awal';st.dTabel=0;render()">Poin Awal</button><button class="${st.dMode==='akhir'&&!st.dTabel?'on':''}" onclick="st.dMode='akhir';st.dTabel=0;render()">Poin Akhir</button><button class="${st.dTabel?'on':''}" onclick="st.dTabel=!st.dTabel;render()">Tabel</button></div>`;
+  const areaSel = `<select onchange="st.dArea=this.value;render()">${['Semua area'].concat(A).map(a=>`<option ${a===st.dArea?'selected':''}>${esc(a)}</option>`).join('')}</select>`;
   // 1. peringkat
-  const rows=A.map(a=>({a,aw:pa(a,bi),ak:pk(a,bi),k:DASH[a].k[bi]})).sort((x,y)=>(y.ak??y.aw)-(x.ak??x.aw));
-  const rank=`<table class="tbl rank">${rows.map((r,i)=>`<tr><td>${i+1}</td><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--${DASH[r.a].c});margin-right:6px"></i>${esc(r.a)}<div class="muted">Awal ${poin(DASH[r.a].n[bi])} ${badge(pred(r.aw,r.k))}</div></td><td>${r.ak==null?'<span class="muted" style="font-weight:400">Akhir —</span>':`Akhir ${r.ak.toFixed(1).replace('.',',')}<div>${badge(pred(r.ak,0))}</div>`}</td></tr>`).join('')}</table>`;
-  // 2. tren (SVG garis)
-  const W=340,H=190,L=34,Rr=92,T=10,B=24, y0=88,y1=100, X=i=>L+i*(W-L-Rr)/5, Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);
+  const rows=A.map(a=>({a,aw:pa(a,bi),ak:pk(a,bi),k:DASH[a].k[bi],n:DASH[a].n[bi]})).sort((x,y)=>(y.ak??y.aw)-(x.ak??x.aw));
+  const rank = wide
+   ? `<table class="dt"><thead><tr><th>#</th><th>Area</th><th class="r">Temuan</th><th class="r">Kritis</th><th class="r">Poin Awal</th><th>Predikat</th><th class="r">Poin Akhir</th><th>Predikat</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${dot(r.a)}${esc(r.a)}</td><td class="r">${r.n}</td><td class="r ${r.k?'late':''}">${r.k}</td><td class="r">${f1(r.aw)}</td><td>${badge(pred(r.aw,r.k))}</td><td class="r">${r.ak==null?'—':f1(r.ak)}</td><td>${r.ak==null?'<span class="muted">—</span>':badge(pred(r.ak,0))}</td></tr>`).join('')}</tbody></table>`
+   : `<table class="tbl rank">${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${dot(r.a)}${esc(r.a)}<div class="muted">Awal ${f1(r.aw)} ${badge(pred(r.aw,r.k))}</div></td><td>${r.ak==null?'<span class="muted" style="font-weight:400">Akhir —</span>':`Akhir ${f1(r.ak)}<div>${badge(pred(r.ak,0))}</div>`}</td></tr>`).join('')}</table>`;
+  // 2. tren
+  const W=wide?640:340,H=wide?250:190,L=34,Rr=wide?120:92,T=10,B=24, y0=88,y1=100, X=i=>L+i*(W-L-Rr)/5, Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);
   const val=(a,i)=>st.dMode==='awal'?pa(a,i):pk(a,i);
   let g=''; for(let v=88;v<=100;v+=4) g+=`<line x1="${L}" x2="${W-Rr+6}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L-6}" y="${Y(v)+4}" font-size="10" text-anchor="end" fill="#5d6b7a">${v}</text>`;
   BLN_L.forEach((m,i)=>g+=`<text x="${X(i)}" y="${H-6}" font-size="10" text-anchor="middle" fill="#5d6b7a">${m}</text>`);
   const ends=[];
   A.forEach(a=>{const pts=BLN.map((_,i)=>[i,val(a,i)]).filter(q=>q[1]!=null);
     g+=`<polyline fill="none" stroke="var(--${DASH[a].c})" stroke-width="2" stroke-linejoin="round" points="${pts.map(([i,v])=>X(i)+','+Y(Math.max(y0,v))).join(' ')}"/>`;
-    pts.forEach(([i,v])=>g+=`<circle cx="${X(i)}" cy="${Y(Math.max(y0,v))}" r="4" fill="var(--${DASH[a].c})" stroke="#fff" stroke-width="2"><title>${a} · ${BLN_L[i]}: ${v.toFixed(1).replace('.',',')}</title></circle>`);
+    pts.forEach(([i,v])=>g+=`<circle cx="${X(i)}" cy="${Y(Math.max(y0,v))}" r="4" fill="var(--${DASH[a].c})" stroke="#fff" stroke-width="2"><title>${a} · ${BLN_L[i]}: ${f1(v)}</title></circle>`);
     const last=pts[pts.length-1]; ends.push({a,y:Y(Math.max(y0,last[1])),x:X(last[0])});});
   ends.sort((p,q)=>p.y-q.y); for(let i=1;i<ends.length;i++) if(ends[i].y-ends[i-1].y<12) ends[i].y=ends[i-1].y+12;
-  ends.forEach(e=>g+=`<text x="${e.x+8}" y="${e.y+4}" font-size="10" fill="#1b2430">${e.a.replace('Gudang ','Gd. ')}</text>`);
+  ends.forEach(e=>g+=`<text x="${e.x+8}" y="${e.y+4}" font-size="10" fill="#1b2430">${wide?e.a:e.a.replace('Gudang ','Gd. ')}</text>`);
   const tren = st.dTabel
-    ? `<table class="tbl" style="font-size:12px"><tr><td></td>${BLN_L.map(m=>`<td style="text-align:right;font-weight:600">${m}</td>`).join('')}</tr>${A.map(a=>`<tr><td>${esc(a)}</td>${BLN.map((_,i)=>`<td style="text-align:right;font-weight:400">${val(a,i)==null?'—':val(a,i).toFixed(1).replace('.',',')}</td>`).join('')}</tr>`).join('')}</table>`
+    ? `<table class="${wide?'dt':'tbl'}" style="font-size:12px"><thead><tr><th></th>${BLN_L.map(m=>`<th class="r">${m}</th>`).join('')}</tr></thead>${A.map(a=>`<tr><td>${dot(a)}${esc(a)}</td>${BLN.map((_,i)=>`<td class="r" style="font-weight:400">${val(a,i)==null?'—':f1(val(a,i))}</td>`).join('')}</tr>`).join('')}</table>`
     : `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tren poin per area">${g}</svg>
        <div class="legend">${A.map(a=>`<span><i style="background:var(--${DASH[a].c})"></i>${esc(a)}</span>`).join('')}</div>`;
-  // 3. per tingkat (stacked per bulan) untuk filter area
+  const trenNote = st.dMode==='akhir'?'<p class="muted" style="margin:6px 0 0">Nov–Des belum ada Poin Akhir (penilaian kedua belum selesai).</p>':'';
+  // 3. tingkat
   const sel = st.dArea==='Semua area'?A:[st.dArea];
   const tk = BLN.map((_,i)=>[0,1,2,3].map(j=>sel.reduce((s,a)=>s+DASH[a].tk[i][j],0)));
-  const mx = Math.max(...tk.map(r=>r.reduce((a,b)=>a+b,0)),1), bh=120;
+  const mx = Math.max(...tk.map(r=>r.reduce((a,b)=>a+b,0)),1), bh=wide?170:120, step=wide?70:50, bw=wide?40:30;
   const KC=['var(--Kritis)','var(--Serius)','var(--Major)','var(--Minor)'], KN=['Kritis','Serius','Major','Minor'];
-  let sb=''; tk.forEach((r,i)=>{let y=bh+10; r.forEach((v,j)=>{ if(!v) return; const h=v/mx*bh; y-=h; sb+=`<rect x="${30+i*50}" y="${y+1}" width="30" height="${Math.max(h-2,1)}" rx="${j===0?0:0}" fill="${KC[j]}"><title>${BLN_L[i]} · ${KN[j]}: ${v}</title></rect>`;});
-    sb+=`<text x="${45+i*50}" y="${bh+26}" font-size="10" text-anchor="middle" fill="#5d6b7a">${BLN_L[i]}</text><text x="${45+i*50}" y="${y-3}" font-size="10" text-anchor="middle" fill="#1b2430">${r.reduce((a,b)=>a+b,0)}</text>`;});
+  let sb=''; tk.forEach((r,i)=>{let y=bh+10; r.forEach((v,j)=>{ if(!v) return; const h=v/mx*bh; y-=h; sb+=`<rect x="${30+i*step}" y="${y+1}" width="${bw}" height="${Math.max(h-2,1)}" fill="${KC[j]}"><title>${BLN_L[i]} · ${KN[j]}: ${v}</title></rect>`;});
+    sb+=`<text x="${30+bw/2+i*step}" y="${bh+26}" font-size="10" text-anchor="middle" fill="#5d6b7a">${BLN_L[i]}</text><text x="${30+bw/2+i*step}" y="${y-3}" font-size="10" text-anchor="middle" fill="#1b2430">${r.reduce((a,b)=>a+b,0)}</text>`;});
+  const tingkat = `<svg viewBox="0 0 ${60+step*6} ${bh+32}" width="100%" role="img" aria-label="Temuan per tingkat per bulan">${sb}</svg>
+     <div class="legend">${KN.map((k,j)=>`<span><i style="background:${KC[j]}"></i>${k}</span>`).join('')}</div>`;
   const fAsp = st.dArea==='Semua area'?1:0.25; const amx=Math.max(...Object.values(ASPEK_N));
-  // 5. terbuka, 6. penyelesaian
+  const aspek = `${Object.entries(ASPEK_N).map(([a,v])=>`<div class="hbar"><span>${a}</span><span class="t" style="width:${v/amx*100}%"></span><b>${Math.round(v*fAsp)}</b></div>`).join('')}<p class="muted" style="margin:6px 0 0">Total 6 bulan.</p>`;
+  const scope = SCOPE_TOP.map(([s,k,v])=>`<div class="hbar"><span>${esc(s)} <span class="badge k-${k}" style="font-size:10px;padding:1px 6px">${k}</span></span><span class="t" style="width:${v/SCOPE_TOP[0][2]*100}%"></span><b>${Math.round(v*fAsp)||1}</b></div>`).join('');
+  // 5, 6
   const op = sel.reduce((s,a)=>[s[0]+OPEN_LIST[a][0],s[1]+OPEN_LIST[a][1],s[2]+OPEN_LIST[a][2]],[0,0,0]);
-  const pen = sel.map(a=>{const d=DASH[a]; let n=0,nd=0; d.nd.forEach((x,i)=>{if(x!=null){n+=d.n[i];nd+=x;}}); return [a, n?Math.round((n-nd)/n*100):0, n-nd, n];});
-  const areaOpt = ['Semua area'].concat(A).map(a=>`<option ${a===st.dArea?'selected':''}>${esc(a)}</option>`).join('');
+  const tiles = `<div class="tiles"><div><b>${op[0]}</b><span>Open</span></div><div><b class="late">${op[1]}</b><span>lewat batas waktu</span></div><div><b>${op[2]}</b><span>diperpanjang</span></div></div>`;
+  const openTbl = `<table class="dt" style="margin-top:10px"><thead><tr><th>Area</th><th class="r">Open</th><th class="r">Lewat batas</th><th class="r">Diperpanjang</th></tr></thead><tbody>${sel.map(a=>`<tr><td>${dot(a)}${esc(a)}</td><td class="r">${OPEN_LIST[a][0]}</td><td class="r ${OPEN_LIST[a][1]?'late':''}">${OPEN_LIST[a][1]}</td><td class="r">${OPEN_LIST[a][2]}</td></tr>`).join('')}</tbody></table>`;
+  const pen = sel.map(a=>{const d=DASH[a]; let n=0,nd=0; const per=d.nd.map((x,i)=>{if(x==null) return null; n+=d.n[i]; nd+=x; return d.n[i]?Math.round((d.n[i]-x)/d.n[i]*100):100;}); return [a, n?Math.round((n-nd)/n*100):0, n-nd, n, per];});
+  const penBars = pen.map(([a,p,d,n])=>`<div class="hbar" style="grid-template-columns:${wide?'200px minmax(0,1fr)':'minmax(0,1fr) 120px'} 40px"><span>${esc(a)}<br><span class="muted">${d}/${n} temuan</span></span><span class="t" style="width:${p}%;background:var(--ok)"></span><b>${p}%</b></div>`).join('');
+  const penTbl = `<table class="dt" style="margin-top:10px"><thead><tr><th>Area</th>${BLN_L.slice(0,4).map(m=>`<th class="r">${m}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>${pen.map(([a,p,,,per])=>`<tr><td>${dot(a)}${esc(a)}</td>${per.slice(0,4).map(x=>`<td class="r">${x}%</td>`).join('')}<td class="r"><b>${p}%</b></td></tr>`).join('')}</tbody></table>`;
+  const penNote = '<p class="muted" style="margin:6px 0 0">Hanya bulan yang penilaian keduanya sudah selesai (Jul–Okt).</p>';
+  const unduh = `<button class="btn primary${wide?' sm':''}" onclick="location.href='Mockup_Rekap_Dashboard_2026-07_sd_2026-12.xlsx'">Unduh rekap 6 bulan (.xlsx)</button>`;
+  const nTot = sel.reduce((s,a)=>s+DASH[a].n[bi],0), nK = sel.reduce((s,a)=>s+DASH[a].k[bi],0);
+  const avg = sel.reduce((s,a)=>s+pa(a,bi),0)/sel.length;
+
+  if (wide) return `<div class="viz dash">
+   <div class="fbar"><label>Bulan</label>${segB}<label>Area</label>${areaSel}<span style="flex:1"></span>${unduh}</div>
+   <div class="kpi">
+     <div class="card"><span>Temuan ${BLN_L[bi]} 2026</span><b>${nTot}</b><small>${nK} Kritis</small></div>
+     <div class="card"><span>Rata-rata Poin Awal ${BLN_L[bi]}</span><b>${f1(avg)}</b><small>${badge(pred(avg,0))}</small></div>
+     <div class="card"><span>Belum selesai</span><b>${op[0]+op[2]}</b><small>${op[2]} diperpanjang</small></div>
+     <div class="card"><span>Lewat batas waktu</span><b class="late">${op[1]}</b><small><a href="#" onclick="go('pkList');return false">Buka penilaian kedua</a></small></div>
+   </div>
+   <div class="card s5"><h2>Peringkat area · ${BLN_L[bi]} 2026</h2>${rank}<p class="muted" style="margin:8px 0 0">Diurutkan dari Poin Akhir (bila penilaian kedua selesai), selain itu Poin Awal. Peringkat selalu semua area.</p></div>
+   <div class="card s7"><div class="ch"><h2>Tren poin 6 bulan</h2>${segM}</div>${tren}${trenNote}</div>
+   <div class="card s6"><h2>Temuan per tingkat · ${esc(st.dArea)}</h2>${tingkat}</div>
+   <div class="card s3"><h2>Aspek 5R</h2>${aspek}</div>
+   <div class="card s3"><h2>Scope paling sering</h2>${scope}</div>
+   <div class="card s5"><h2>Temuan belum selesai</h2>${tiles}${openTbl}</div>
+   <div class="card s7"><h2>Penyelesaian (% Done)</h2>${penBars}${penTbl}${penNote}</div>
+   <div class="qa s12">Tampilan web: otomatis dipakai bila aplikasi dibuka di layar lebar (laptop/PC, lebar ≥ 1000 px). Di HP tampil seperti biasa. Data diambil langsung dari Sheet saat dibuka.</div></div>`;
+
   return `<div class="viz" style="display:grid;gap:12px">
-   <div class="card"><h2>1. Peringkat area</h2>
-     <div class="seg" style="margin-bottom:8px">${BLN_L.map((m,i)=>`<button class="${i===bi?'on':''}" onclick="st.dB=${i};render()">${m}</button>`).join('')}</div>
+   <div class="card"><h2>1. Peringkat area</h2><div style="margin-bottom:8px">${segB}</div>
      ${rank}<p class="muted" style="margin:8px 0 0">Diurutkan dari Poin Akhir (bila penilaian kedua selesai), selain itu Poin Awal.</p></div>
-   <div class="card"><h2>2. Tren poin 6 bulan</h2>
-     <div class="seg" style="margin-bottom:8px"><button class="${st.dMode==='awal'?'on':''}" onclick="st.dMode='awal';render()">Poin Awal</button><button class="${st.dMode==='akhir'?'on':''}" onclick="st.dMode='akhir';render()">Poin Akhir</button><button class="${st.dTabel?'on':''}" onclick="st.dTabel=!st.dTabel;render()">Tabel</button></div>
-     ${tren}${st.dMode==='akhir'?'<p class="muted" style="margin:6px 0 0">Nov–Des belum ada Poin Akhir (penilaian kedua belum selesai).</p>':''}</div>
-   <label class="field" style="margin:0"><span>Area untuk kartu 3–6</span><select onchange="st.dArea=this.value;render()">${areaOpt}</select></label>
-   <div class="card"><h2>3. Temuan per tingkat &amp; aspek 5R</h2>
-     <svg viewBox="0 0 320 ${bh+32}" width="100%" role="img" aria-label="Temuan per tingkat per bulan">${sb}</svg>
-     <div class="legend">${KN.map((k,j)=>`<span><i style="background:${KC[j]}"></i>${k}</span>`).join('')}</div>
-     <div style="margin-top:12px">${Object.entries(ASPEK_N).map(([a,v])=>`<div class="hbar"><span>${a}</span><span class="t" style="width:${v/amx*100}%"></span><b>${Math.round(v*fAsp)}</b></div>`).join('')}</div>
-     <p class="muted" style="margin:6px 0 0">Aspek 5R: total 6 bulan.</p></div>
-   <div class="card"><h2>4. Scope paling sering jadi temuan</h2>
-     ${SCOPE_TOP.map(([s,k,v])=>`<div class="hbar"><span>${esc(s)} <span class="badge k-${k}" style="font-size:10px;padding:1px 6px">${k}</span></span><span class="t" style="width:${v/SCOPE_TOP[0][2]*100}%"></span><b>${Math.round(v*fAsp)||1}</b></div>`).join('')}</div>
-   <div class="card"><h2>5. Temuan belum selesai</h2>
-     <div class="tiles"><div><b>${op[0]}</b><span>Open</span></div><div><b class="late">${op[1]}</b><span>lewat batas waktu</span></div><div><b>${op[2]}</b><span>diperpanjang</span></div></div>
-     <button class="btn" style="margin-top:10px" onclick="go('pkList')">Buka penilaian kedua</button></div>
-   <div class="card"><h2>6. Penyelesaian (% Done)</h2>
-     ${pen.map(([a,p,d,n])=>`<div class="hbar" style="grid-template-columns:minmax(0,1fr) 120px 40px"><span>${esc(a)}<br><span class="muted">${d}/${n} temuan</span></span><span class="t" style="width:${p}%;background:var(--ok)"></span><b>${p}%</b></div>`).join('')}
-     <p class="muted" style="margin:6px 0 0">Hanya bulan yang penilaian keduanya sudah selesai (Jul–Okt).</p></div>
-   <button class="btn primary" onclick="location.href='Mockup_Rekap_Dashboard_2026-07_sd_2026-12.xlsx'">Unduh rekap 6 bulan (.xlsx)</button>
-   <div class="qa">Data diambil langsung dari Sheet saat dibuka (butuh internet). Semua auditor bisa melihat dan mengunduh.</div></div>`;
+   <div class="card"><h2>2. Tren poin 6 bulan</h2><div style="margin-bottom:8px">${segM}</div>${tren}${trenNote}</div>
+   <label class="field" style="margin:0"><span>Area untuk kartu 3–6</span>${areaSel}</label>
+   <div class="card"><h2>3. Temuan per tingkat &amp; aspek 5R</h2>${tingkat}<div style="margin-top:12px">${aspek}</div></div>
+   <div class="card"><h2>4. Scope paling sering jadi temuan</h2>${scope}</div>
+   <div class="card"><h2>5. Temuan belum selesai</h2>${tiles}<button class="btn" style="margin-top:10px" onclick="go('pkList')">Buka penilaian kedua</button></div>
+   <div class="card"><h2>6. Penyelesaian (% Done)</h2>${penBars}${penNote}</div>
+   ${unduh}
+   <div class="qa">Data diambil langsung dari Sheet saat dibuka (butuh internet). Semua auditor bisa melihat dan mengunduh. Di laptop/PC tampil versi web yang lebih lebar.</div></div>`;
 },
 /* ---------------- 9. Penilaian kedua (TAHAP 3) ---------------- */
 pkList(){
@@ -417,7 +455,8 @@ ketuaStandar(){ setTop('Standar 35 scope'); setFab(null);
 };
 
 /* ---------------- aksi ---------------- */
-function render(){ $('#view').innerHTML = pages[st.page](); }
+function render(){ document.body.classList.remove('wide'); $('#view').innerHTML = pages[st.page](); }
+addEventListener('resize',()=>{ clearTimeout(window._rz); window._rz=setTimeout(()=>{ if(st.page==='dashboard') render(); else document.body.classList.remove('wide'); },150); });
 function startSesi(){ const sel=$('#selArea'); const a=AREAS[sel.selectedIndex]; st.sesi={area:a.nama,pic:a.pic,temuan:[]}; st.stack=['home']; go('sesi',false); }
 function newTemuan(){ st.editIdx=null; st.draft={foto:1,scope:null,kategori:null,ubah:false,alasan:'',aspek:null,uraian:''}; go('temuan'); }
 function editTemuan(i){ st.editIdx=i; st.draft=JSON.parse(JSON.stringify(st.sesi.temuan[i])); st.draft.ubah=false; go('temuan'); }
