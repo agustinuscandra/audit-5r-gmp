@@ -75,7 +75,7 @@
       res = await fetch(CFG.BACKEND_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // tanpa preflight CORS
-        body: JSON.stringify({ action, idToken: st.token, data })
+        body: JSON.stringify({ action, idToken: st.token, epoch: st.epoch, data })
       });
     } catch (e) {
       const err = new Error('Tidak ada koneksi ke server.'); err.offline = true; throw err;
@@ -127,7 +127,8 @@
       localStorage.setItem('lastUser', JSON.stringify(out.user));
       await db.put('kv', out.master, 'master');
       updateWho();
-      if (!sameUser || st.page === 'login') { st.stack = []; await resumeOrHome(); }
+      const dibuang = await terapkanEpoch(out.epoch);
+      if (!sameUser || st.page === 'login' || dibuang) { st.stack = []; await resumeOrHome(); }
       else render();
       sync();
     } catch (e) {
@@ -153,7 +154,7 @@
     const pending = (await pendingCount());
     if (!confirm(pending ? `Masih ada ${pending} data yang belum terupload. Data tetap tersimpan di HP dan terkirim setelah Anda login lagi. Keluar?` : 'Keluar dari aplikasi?')) return;
     if (st.user && st.user.role !== 'Tester' && window.google && google.accounts) google.accounts.id.disableAutoSelect();
-    st.user = null; st.master = null;
+    st.user = null; st.master = null; st.epoch = undefined;
     localStorage.removeItem('lastUser');
     updateWho();
     toLogin('');
@@ -174,6 +175,7 @@
   /* Navigasi                                                            */
   /* =================================================================== */
   function show(page, params) {
+    if (page !== 'home') st.notice = '';
     st.page = page; st.params = params || {};
     render(); window.scrollTo(0, 0);
   }
@@ -267,7 +269,7 @@
       const n = (await temuanOf(s.uid)).length;
       return `<li><button class="item plain" data-sesi="${s.uid}"><span><b>${esc(s.area)}</b><span class="muted">${esc(fmtTgl(s.mulai))} · ${n} temuan</span></span><span>›</span></button></li>`;
     }));
-    return `${aktif ? `<div class="card"><h2>Sesi berjalan</h2><p><b>${esc(aktif.area)}</b> · mulai ${fmtJam(aktif.mulai)}</p><button class="btn primary" data-sesi="${aktif.uid}">Lanjutkan sesi</button></div>` : ''}
+    return `${st.notice ? `<div class="qa">${esc(st.notice)}</div>` : ''}${aktif ? `<div class="card"><h2>Sesi berjalan</h2><p><b>${esc(aktif.area)}</b> · mulai ${fmtJam(aktif.mulai)}</p><button class="btn primary" data-sesi="${aktif.uid}">Lanjutkan sesi</button></div>` : ''}
       ${await syncBar()}
       <div class="card"><h2>Poin area bulan ini</h2>
         ${dash ? `<table class="tbl">${dash.areas.map((a) => `<tr><td>${esc(a.nama)}<div class="muted">${a.temuan} temuan${a.kritis ? ` · ${a.kritis} Kritis` : ''}</div></td><td class="num">${fmtPoin(a.poin)}<div>${predBadge(a.predikat)}</div></td></tr>`).join('')}</table>
@@ -281,7 +283,8 @@
         <button data-go="adminAuditor">Auditor <span>›</span></button>
         <button data-go="adminArea">Area &amp; PIC <span>›</span></button>
         <button data-go="adminStandar">Standar 35 scope <span>›</span></button>
-        <button data-go="adminSite">Nama pabrik / site <span>›</span></button></div>` : ''}`;
+        <button data-go="adminSite">Nama pabrik / site <span>›</span></button>
+        ${isKetuaAsli() ? '<button data-go="adminReset">Reset data <span>›</span></button>' : ''}</div>` : ''}`;
   };
   afterRender.home = () => {
     bindCommon();
@@ -598,6 +601,118 @@
       if ($('#lapBtn')) $('#lapBtn').disabled = false;
     }
   }
+
+  /* ---------- Reset data (khusus Ketua) ---------- */
+  const KATA = { uji: 'RESET UJI', asli: 'RESET DATA ASLI' };
+  const isKetuaAsli = () => !!(st.user && st.user.role === 'Ketua' && !uji());
+
+  /** Buang semua data milik pengguna ini di HP (sesi, temuan, antrean penilaian, cache). */
+  async function buangDataLokal() {
+    const o = owner();
+    for (const s of await mySesi()) {
+      for (const t of await db.byIndex('temuan', 'sesiUid', s.uid)) await db.del('temuan', t.uid);
+      await db.del('sesi', s.uid);
+    }
+    for (const v of (await db.all('nilai')).filter((v) => v.owner === o)) await db.del('nilai', v.uid);
+    await db.tx('kv', 'readwrite', (s) => {
+      const req = s.openCursor();
+      req.onsuccess = () => {
+        const c = req.result;
+        if (!c) return;
+        const k = String(c.key);
+        if (/^(dash|pkd|pkp|pkf|dbd)\|/.test(k) && k.slice(k.indexOf('|') + 1).startsWith(o)) c.delete();
+        c.continue();
+      };
+      return null;
+    });
+  }
+  /** Samakan nomor reset dengan server; bila Ketua sudah reset, data lama di HP dibuang. Return true bila ada yang dibuang. */
+  async function terapkanEpoch(n) {
+    n = Number(n || 0);
+    const key = 'epoch|' + owner(), simpan = await db.get('kv', key), lama = Number(simpan || 0);
+    st.epoch = n;
+    if (n === lama) { if (simpan === undefined) await db.put('kv', n, key); return false; }
+    await db.put('kv', n, key);
+    if (n < lama) return false;
+    // Pertama kali di HP ini tanpa data lama: cukup catat nomornya.
+    if (simpan === undefined && !(await mySesi()).length && !(await db.all('nilai')).some((v) => v.owner === owner())) return false;
+    await buangDataLokal();
+    st.notice = 'Ketua sudah melakukan reset data. Riwayat lama dan data yang belum terupload di HP ini sudah dibuang.';
+    return true;
+  }
+
+  pages.adminReset = async () => {
+    setTop('Reset data', 'khusus Ketua'); setFab(null);
+    if (!isKetuaAsli()) return '<div class="card"><p class="msg err" style="margin:0">Reset data hanya untuk Ketua (login Google, bukan tester).</p></div>';
+    let x;
+    try { x = await api('resetInfo'); } catch (e) {
+      if (e.auth) { toLogin(e.message); return ''; }
+      return `<div class="card"><p class="msg err" style="margin:0">${esc(e.offline ? 'Butuh internet untuk reset data.' : e.message)}</p></div>`;
+    }
+    st.resetInfo = x;
+    const tb = (i, uji) => `<table class="tbl"><tr><td>Sesi${uji ? ' uji' : ''}</td><td class="num">${i.sesi}</td></tr><tr><td>Temuan${uji ? ' uji' : ''}</td><td class="num">${i.temuan}</td></tr>
+      <tr><td>Foto${uji ? ' uji (folder Foto Uji Tester …)' : ' (folder Foto yyyy-MM)'}</td><td class="num">${i.foto}</td></tr><tr><td>Laporan &amp; rekap${uji ? ' uji (folder Laporan Uji)' : ' (folder Laporan)'}</td><td class="num">${i.laporan}</td></tr></table>`;
+    return `<div class="card"><h2>Reset data uji</h2>
+        <p>Menghapus semua yang dibuat lewat login tester. <b>Data audit asli tidak tersentuh.</b></p>${tb(x.uji, true)}
+        <label class="check boxed" style="margin-top:10px"><span>Kembalikan juga Area, Standar &amp; nama site uji agar sama dengan data asli</span><input type="checkbox" id="rsMaster" checked></label>
+        <button type="button" class="btn danger" style="margin-top:12px" data-reset="uji">Reset data uji…</button></div>
+      <div class="card"><h2>Reset sebelum dipakai sungguhan</h2>
+        <p>Mengosongkan semua sesi dan temuan <b>asli</b>, misalnya untuk membuang data percobaan sebelum audit resmi pertama.</p>${tb(x.asli, false)}
+        <p class="muted" style="margin:10px 0 0"><b>Tetap disimpan:</b> Auditor, Area &amp; PIC, Standar 35 scope, nama pabrik/site, dan sheet Log.<br>
+        <b>Cadangan otomatis:</b> sebelum dikosongkan, seluruh Sheet disalin ke folder Drive <b>Cadangan</b>, dan folder foto + laporan dipindah ke <b>Cadangan/Arsip [tanggal]</b> (tidak dihapus).</p>
+        <button type="button" class="btn danger" style="margin-top:12px" data-reset="asli">Reset data asli…</button></div>
+      <div class="qa">Hanya akun dengan peran <b>Ketua</b> (login Google, bukan tester) yang melihat menu ini. Butuh internet. Setiap reset tercatat di sheet Log.</div>`;
+  };
+  afterRender.adminReset = () => {
+    document.querySelectorAll('[data-reset]').forEach((b) => {
+      b.onclick = () => go('resetKonfirmasi', { jenis: b.dataset.reset, master: $('#rsMaster') ? $('#rsMaster').checked : true });
+    });
+  };
+
+  pages.resetKonfirmasi = (p) => {
+    const asli = p.jenis === 'asli', i = st.resetInfo && st.resetInfo[asli ? 'asli' : 'uji'];
+    setTop(asli ? 'Reset data asli' : 'Reset data uji', 'konfirmasi'); setFab(null);
+    if (!i || !isKetuaAsli()) { setTimeout(() => history.back(), 0); return ''; }
+    return `<div class="card"><h2>${asli ? 'Yakin mengosongkan data audit asli?' : 'Yakin menghapus semua data uji?'}</h2>
+        <p>${asli ? `${i.sesi} sesi, ${i.temuan} temuan, ${i.foto} foto dan ${i.laporan} laporan akan dikeluarkan dari aplikasi, dashboard dan laporan. Salinannya tetap ada di folder Drive <b>Cadangan</b>.`
+          : `${i.sesi} sesi uji, ${i.temuan} temuan uji, ${i.foto} foto uji dan ${i.laporan} laporan uji akan dihapus (folder Drive masuk Sampah, bisa dipulihkan 30 hari).${p.master ? ' Area, Standar dan nama site uji disamakan dengan data asli.' : ''}`}</p>
+        ${asli ? '<div class="qa" style="margin-bottom:12px">Sebelum reset: minta semua auditor membuka aplikasi dengan internet sampai tidak ada data yang menunggu upload. Data yang belum terupload di HP mana pun akan <b>dibuang</b> saat HP itu dibuka berikutnya.</div>' : ''}
+        <label class="field"><span>Ketik <b>${KATA[p.jenis]}</b> untuk melanjutkan</span><input type="text" id="rsKata" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <button type="button" class="btn danger" id="rsGo" disabled>${asli ? 'Kosongkan data asli' : 'Hapus data uji'}</button>
+        <p id="rsMsg" class="msg" role="status"></p></div>`;
+  };
+  afterRender.resetKonfirmasi = (p) => {
+    if (!$('#rsKata')) return;
+    const cocok = () => $('#rsKata').value.trim().toUpperCase() === KATA[p.jenis];
+    $('#rsKata').oninput = () => { $('#rsGo').disabled = !cocok(); };
+    $('#rsGo').onclick = async () => {
+      if (!cocok()) return;
+      $('#rsGo').disabled = true; $('#rsKata').disabled = true;
+      msg('rsMsg', p.jenis === 'asli' ? 'Membuat cadangan dan mengosongkan data… (±10–60 detik, jangan tutup aplikasi)' : 'Menghapus data uji…');
+      try {
+        const r = await api(p.jenis === 'asli' ? 'resetAsli' : 'resetUji', { kata: KATA[p.jenis], master: !!p.master });
+        if (r.epoch != null) { await terapkanEpoch(r.epoch); st.notice = ''; }
+        st.stack = [['home', {}]];
+        show('resetSelesai', { r });
+      } catch (e) {
+        if (e.auth) return toLogin(e.message);
+        msg('rsMsg', e.offline ? 'Tidak ada koneksi. Reset butuh internet; tidak ada data yang berubah.' : e.message, 'err');
+        $('#rsKata').disabled = false; $('#rsGo').disabled = !cocok();
+      }
+    };
+  };
+
+  pages.resetSelesai = (p) => {
+    const r = p.r, asli = r && r.jenis === 'asli';
+    setTop('Reset selesai'); setFab(null);
+    if (!r) return '';
+    return `<div class="card"><h2>✓ ${asli ? 'Data asli dikosongkan' : 'Data uji dihapus'}</h2>
+        <p>${asli ? `Sheet Sesi dan Temuan sekarang kosong. Cadangan: <b>${esc(r.cadangan)}</b> (Sheet) dan <b>${esc(r.arsip)}</b> (foto &amp; laporan).`
+          : `Sheet … Uji kosong${r.master ? '; Area, Standar dan nama site uji disamakan dengan data asli' : ''}. Folder foto &amp; laporan uji ada di Sampah Drive (30 hari).`}</p>
+        <p class="muted">${asli ? 'HP auditor otomatis membersihkan riwayat lama saat dibuka berikutnya.' : 'HP tester otomatis membersihkan data uji lama saat dibuka berikutnya.'} Tercatat di sheet Log.</p>
+        <button type="button" class="btn primary" id="rsHome">Ke Beranda</button></div>`;
+  };
+  afterRender.resetSelesai = () => { if ($('#rsHome')) $('#rsHome').onclick = () => { st.stack = []; show('home'); refreshDashboard(true); }; };
 
   /* ---------- Dashboard 6 bulan (Tahap 4) ---------- */
   const DB_WARNA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
@@ -1237,6 +1352,12 @@
     } catch (e) {
       st.syncErr = !e.offline;
       st.syncMsg = e.offline ? 'tidak ada sinyal' : e.message;
+      const rs = /^RESET:(\d+):/.exec(e.message || '');
+      if (rs) {
+        st.syncErr = false; st.syncMsg = '';
+        await terapkanEpoch(rs[1]);
+        st.syncing = false; st.stack = []; show('home'); return;
+      }
       if (e.auth && st.user.role === 'Tester') { st.syncing = false; toLogin(e.message); return; }
     } finally {
       st.syncing = false;
@@ -1314,6 +1435,7 @@
     if (saved && lastUser) {
       // Buka langsung dengan data di HP (bisa tanpa sinyal), lalu cek ke server.
       st.token = saved; st.user = lastUser; st.master = await db.get('kv', 'master');
+      st.epoch = Number((await db.get('kv', 'epoch|' + owner())) || 0);
       if (st.master) { updateWho(); await resumeOrHome(); }
       if (tokenValid(saved)) onToken(saved, true);
       else if (lastUser.role !== 'Tester') initGis().then(() => google.accounts.id.prompt()).catch(() => {});
@@ -1321,6 +1443,7 @@
     } else if (lastUser && lastUser.role !== 'Tester') {
       // Token Google habis (mis. HP direstart): coba login otomatis tanpa klik.
       st.user = lastUser; st.master = await db.get('kv', 'master');
+      st.epoch = Number((await db.get('kv', 'epoch|' + owner())) || 0);
       if (st.master) { updateWho(); await resumeOrHome(); initGis().then(() => google.accounts.id.prompt()).catch(() => {}); } else toLogin('');
     } else {
       toLogin('');

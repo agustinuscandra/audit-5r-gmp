@@ -66,3 +66,9 @@ Setiap tahap baru dimulai setelah rancangannya dibahas dan disetujui.
 - Isi: peringkat area per bulan (Poin Awal, Poin Akhir, predikat), tren poin, temuan per tingkat dan aspek 5R, scope paling sering, temuan Open / lewat batas / diperpanjang, % Done per area.
 - Rentang: 6 bulan terakhir. Bisa diunduh sebagai rekap Excel (7 sheet), salinan di folder Drive "Laporan".
 - Di laptop/PC dashboard tampil versi web (lebar) dengan 4 angka ringkas; di HP tampil versi HP.
+
+## Keputusan reset data
+
+- Hanya Ketua (login Google, bukan tester) yang bisa: reset data uji dan reset sebelum dipakai sungguhan.
+- Reset data asli: seluruh Sheet dicadangkan dulu; foto dan laporan diarsipkan ke folder Cadangan (tidak dibuang); master (Auditor, Area, Standar, site) dan Log tetap.
+- Konfirmasi dengan mengetik RESET UJI / RESET DATA ASLI. HP dengan data dari sebelum reset otomatis membuangnya.

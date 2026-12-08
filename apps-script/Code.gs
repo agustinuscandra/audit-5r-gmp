@@ -7,6 +7,7 @@
  *   Laporan.gs     (Tahap 2: laporan resmi .xlsx)
  *   Penilaian.gs   (Tahap 3: penilaian kedua)
  *   Dashboard.gs   (Tahap 4: dashboard 6 bulan + rekap Excel)
+ *   Reset.gs       (reset data uji / data asli, khusus Ketua)
  *   appsscript.json
  *
  * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md, TAHAP-2-SETUP.md, TAHAP-3-SETUP.md, TAHAP-4-SETUP.md
@@ -169,10 +170,12 @@ function doPost(e) {
     const user = authenticate_(req.idToken);
     const d = req.data || {};
     let result;
+    // HP yang menyimpan data dari sebelum reset ditolak (versi aplikasi lama tanpa nomor reset tidak dicek).
+    if (req.epoch != null && ['sesiStart', 'sesiClose', 'temuanSave', 'temuanDelete', 'pkSimpan'].indexOf(req.action) >= 0) cekEpoch_(user, req.epoch);
     switch (req.action) {
       case 'whoami':
         if (user.tester) withLock_(function () { ensureUjiMaster_(ss_()); });
-        result = { user: user, master: readMaster_(false, user) }; break;
+        result = { user: user, master: readMaster_(false, user), epoch: epoch_(!!user.tester) }; break;
       case 'dashboard': result = dashboard_(user, d); break;
       case 'sesiStart': result = sesiStart_(user, d); break;
       case 'sesiClose': result = sesiClose_(user, d); break;
@@ -186,6 +189,9 @@ function doPost(e) {
       case 'laporanBuat': result = laporanBuat_(user, d); break;
       case 'dbData': result = dbData_(user, d); break;
       case 'dbRekap': result = dbRekapBuat_(user, d); break;
+      case 'resetInfo': result = resetInfo_(user); break;
+      case 'resetUji': result = resetUji_(user, d); break;
+      case 'resetAsli': result = resetAsli_(user, d); break;
       case 'adminData': requireKetua_(user); result = adminData_(user); break;
       case 'adminSave': requireKetua_(user); result = adminSave_(user, d); break;
       default: throw new Error('Aksi tidak dikenal: ' + req.action + '. Pastikan backend sudah di-deploy versi terbaru.');
