@@ -95,4 +95,4 @@ input:focus, select:focus, textarea:focus, .picker:focus-visible, .chip:focus-vi
 .pred { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-top: 3px; white-space: nowrap; }
 .pred.p0 { background: #e2efda; color: #375623; } .pred.p1 { background: #ddebf7; color: #1f4e78; }
 .pred.p2 { background: #fff2cc; color: #7f6000; } .pred.p3 { background: #ffc7ce; color: #9c0006; }
-.qa { border-left: 4px solid var(--navy-2); background: #eef4fa; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: #16324a; }
+.qa { border: 1px solid #c9dcee; background: #eef4fa; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: #16324a; }
