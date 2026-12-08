@@ -54,12 +54,14 @@ select,textarea,input[type=text],input[type=search]{width:100%;font:inherit;font
 .qbar.done{background:#e6f4ec;border-color:#b9dfc9;color:var(--ok)}
 .bar{height:10px;border-radius:999px;background:var(--bg);overflow:hidden}.bar>i{display:block;height:100%}
 .tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td{padding:7px 4px;border-bottom:1px solid var(--line)}.tbl td:last-child{text-align:right;font-weight:600}
+.pred{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;margin-top:3px;white-space:nowrap}
+.pred.p0{background:#e2efda;color:#375623}.pred.p1{background:#ddebf7;color:#1f4e78}.pred.p2{background:#fff2cc;color:#7f6000}.pred.p3{background:#ffc7ce;color:#9c0006}
 .menu a{display:flex;justify-content:space-between;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px;cursor:pointer}
 .qa{border-left:4px solid var(--navy2);background:#eef4fa;border-radius:8px;padding:10px 12px;font-size:13px;color:#16324a}
 </style>
 </head>
 <body>
-<div class="mock">MOCKUP Tahap 1 · data contoh, tidak tersimpan ke mana pun</div>
+<div class="mock">MOCKUP Tahap 1–2 · data contoh, tidak tersimpan ke mana pun</div>
 <header class="top">
   <button id="back" aria-label="Kembali" hidden>‹</button>
   <h1 id="title">Audit 5R &amp; GMP</h1>
@@ -78,8 +80,14 @@ const st = {
   page:'home', stack:[], wifiOnly:false,
   sesi:null,         // {area, pic, mulai, temuan:[]}
   draft:null, editIdx:null,
-  bulan:{ 'Gudang Bahan Baku':7, 'Dyeing':12, 'Finishing':4, 'Gudang Barang Jadi':0 }
+  bulan:{ 'Gudang Bahan Baku':12, 'Dyeing':12, 'Finishing':4, 'Gudang Barang Jadi':0 },
+  kritis:{ 'Gudang Bahan Baku':1, 'Dyeing':0, 'Finishing':0, 'Gudang Barang Jadi':0 },
+  site:'PT Contoh Tekstil – Pabrik Bandung', lapArea:0, lapBulan:0
 };
+// Predikat persis seperti contoh laporan: turun 1 tingkat bila ada temuan Kritis
+const PRED = ['Baik Sekali','Baik','Cukup','Perlu Perbaikan'];
+function predikat(n, kritis){ const p=100-n*0.5; let i = p>=95?0 : p>=90?1 : p>=85?2 : 3; if(kritis>0) i=Math.min(3,i+1); return PRED[i]; }
+const predBadge = (n,k) => { const t=predikat(n,k); return `<span class="pred p${PRED.indexOf(t)}">${t}</span>`; };
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -95,15 +103,17 @@ const pages = {
 home(){
   setTop('Audit 5R & GMP', 'Desember 2026');
   const active = st.sesi ? `<div class="card"><h2>Sesi berjalan</h2><p><b>${esc(st.sesi.area)}</b> · ${st.sesi.temuan.length} temuan</p><button class="btn primary" onclick="go('sesi')">Lanjutkan sesi</button></div>` : '';
-  const rows = AREAS.map(a=>{const n=st.bulan[a.nama];return `<tr><td>${esc(a.nama)}<div class="muted">${n} temuan</div></td><td>${poin(n)}</td></tr>`}).join('');
+  const rows = AREAS.map(a=>{const n=st.bulan[a.nama],k=st.kritis[a.nama];return `<tr><td>${esc(a.nama)}<div class="muted">${n} temuan${k?` · ${k} Kritis`:''}</div></td><td>${poin(n)}<div>${predBadge(n,k)}</div></td></tr>`}).join('');
   setFab(st.sesi?null:'+ Mulai audit', ()=>go('mulai'));
   return `${active}
   <div class="card"><h2>Poin area bulan ini</h2><table class="tbl">${rows}</table>
-  <p class="muted" style="margin-top:8px">Poin = 100 − (jumlah temuan bulan ini × 0,5). Kunjungan ke-2 di bulan yang sama ikut dijumlah.</p></div>
+  <p class="muted" style="margin-top:8px">Poin = 100 − (jumlah temuan bulan ini × 0,5). Kunjungan ke-2 di bulan yang sama ikut dijumlah. Predikat turun 1 tingkat bila ada temuan Kritis.</p></div>
+  <div class="card"><h2>Laporan bulanan</h2><p>Laporan resmi Excel per area per bulan, untuk manajemen.</p><button class="btn" onclick="go('laporan')">Buat laporan</button></div>
   <div class="card menu"><h2>Menu Ketua</h2>
    <a onclick="go('ketuaAuditor')">Auditor <span>›</span></a>
    <a onclick="go('ketuaArea')">Area &amp; PIC <span>›</span></a>
-   <a onclick="go('ketuaStandar')">Standar 35 scope <span>›</span></a></div>`;
+   <a onclick="go('ketuaStandar')">Standar 35 scope <span>›</span></a>
+   <a onclick="go('ketuaSite')"><span>Nama pabrik / site<br><span class="muted">${esc(st.site)}</span></span> <span>›</span></a></div>`;
 },
 /* ---------------- 2. Mulai sesi ---------------- */
 mulai(){
@@ -181,12 +191,40 @@ ringkasan(){
    <button class="btn primary" onclick="closeSesi()">Tutup sesi</button>
    <button class="btn" onclick="back()">Kembali ke temuan</button>`;
 },
+/* ---------------- 8. Laporan bulanan (TAHAP 2) ---------------- */
+laporan(){
+  setTop('Laporan bulanan'); setFab(null);
+  const BUL=['Desember 2026','November 2026'];
+  const a=AREAS[st.lapArea], dec=st.lapBulan===0;
+  const n=dec?st.bulan[a.nama]:[9,15,3,2][st.lapArea], k=dec?st.kritis[a.nama]:0;
+  const contoh = dec && st.lapArea===0;  // data contoh = file mockup .xlsx
+  const tk = contoh ? [1,2,6,3] : null;
+  const opt=(arr,sel)=>arr.map((v,i)=>`<option value="${i}" ${i===sel?'selected':''}>${esc(v)}</option>`).join('');
+  return `<div class="card">
+    <label class="field"><span>Area</span><select onchange="st.lapArea=+this.value;render()">${opt(AREAS.map(x=>x.nama),st.lapArea)}</select></label>
+    <label class="field"><span>Bulan</span><select onchange="st.lapBulan=+this.value;render()">${opt(BUL,st.lapBulan)}</select></label></div>
+   <div class="card"><h2>Pratinjau</h2>
+    ${n?`<div class="kpi"><div><b>${n}</b><span>temuan${contoh?' · 2 kunjungan (3 &amp; 17 Des)':''}</span></div><div><b>${poin(n)}</b><span>Poin Awal</span></div></div>
+    <p style="margin:12px 0 4px">Predikat: ${predBadge(n,k)}${k?` <span class="muted">(turun 1 tingkat karena ${k} temuan Kritis)</span>`:''}</p>
+    ${tk?`<table class="tbl" style="margin-top:6px">${['Kritis','Serius','Major','Minor'].map((t,i)=>`<tr><td><span class="badge k-${t}">${t}</span></td><td>${tk[i]}</td></tr>`).join('')}</table>`:''}
+    <p class="muted" style="margin-top:8px">${esc(st.site)} · PIC ${esc(a.pic)}</p>`
+    :`<p>Tidak ada temuan di area ini pada ${BUL[st.lapBulan]}. Laporan tetap bisa dibuat (Poin 100, Baik Sekali).</p>`}
+   </div>
+   <div class="note" style="display:none" id="lapWait">Menyusun laporan di Google… (±10–30 detik, butuh internet)</div>
+   <button class="btn primary" onclick="unduhLaporan(${contoh})">Unduh laporan (.xlsx)</button>
+   <div class="qa">Isi file: Ringkasan Eksekutif · Temuan (foto pertama di sel) · Prioritas Perbaikan · Rekap &amp; Penilaian · Standar 5R &amp; GMP · Metode Penilaian.
+   Salinannya otomatis tersimpan di folder Drive <b>Laporan</b>. Membuat ulang laporan di bulan yang sama menimpa salinan lama. Semua auditor boleh membuat laporan.</div>`;
+},
 /* ---------------- 7. Menu Ketua ---------------- */
 ketuaAuditor(){ setTop('Auditor'); setFab('+ Tambah auditor',()=>alert('Mockup: form email Gmail + nama + peran'));
   return `<div class="card"><ul class="list">${[['Agus','agus…@gmail.com','Ketua'],['Dewi','dewi…@gmail.com','Auditor'],['Fajar','fajar…@gmail.com','Auditor (nonaktif)']].map(a=>`<li class="item" style="grid-template-columns:1fr auto"><span><b>${a[0]}</b><span class="muted">${a[1]}</span></span><span class="muted">${a[2]}</span></li>`).join('')}</ul></div>
   <div class="qa">Ketua menambah/menonaktifkan auditor dari sini. Tester tetap masuk lewat kode tester.</div>`; },
 ketuaArea(){ setTop('Area & PIC'); setFab('+ Tambah area',()=>alert('Mockup: form nama area + PIC'));
   return `<div class="card"><table class="tbl">${AREAS.map(a=>`<tr><td><b>${esc(a.nama)}</b></td><td class="muted" style="font-weight:400">${esc(a.pic)}</td></tr>`).join('')}</table></div>`; },
+ketuaSite(){ setTop('Nama pabrik / site'); setFab(null);
+  return `<div class="card"><label class="field"><span>Nama pabrik / site</span><input type="text" id="site" value="${esc(st.site)}"></label>
+   <p class="muted">Tampil di judul setiap laporan Excel.</p>
+   <button class="btn primary" onclick="st.site=document.getElementById('site').value.trim()||st.site;back()">Simpan</button></div>`; },
 ketuaStandar(){ setTop('Standar 35 scope'); setFab(null);
   const c=k=>S.filter(s=>s.kategori===k).length;
   return `<div class="card"><div class="kpi"><div><b>${S.length}</b><span>scope</span></div><div><b>${c('Minor')}/${c('Major')}/${c('Serius')}/${c('Kritis')}</b><span>Minor/Major/Serius/Kritis</span></div></div></div>
@@ -213,7 +251,13 @@ function saveTemuan(){
 }
 function hapusTemuan(){ if(confirm('Hapus temuan ini? (juga dihapus dari Sheet bila sudah terupload)')){ st.sesi.temuan.splice(st.editIdx,1); back(); } }
 function uploadAll(){ st.sesi.temuan.forEach(t=>t.up=true); render(); }
-function closeSesi(){ st.bulan[st.sesi.area]+=st.sesi.temuan.length; st.sesi=null; st.stack=[]; st.page='home'; render(); }
+function unduhLaporan(contoh){
+  const w=document.getElementById('lapWait'); w.style.display='block';
+  setTimeout(()=>{ w.style.display='none';
+    if(contoh) location.href='Mockup_Laporan_Gudang_Bahan_Baku_2026-12.xlsx';
+    else alert('Mockup: file contoh hanya tersedia untuk Gudang Bahan Baku · Desember 2026.'); }, 1200);
+}
+function closeSesi(){ st.kritis[st.sesi.area]+=st.sesi.temuan.filter(t=>t.kategori==='Kritis').length; st.bulan[st.sesi.area]+=st.sesi.temuan.length; st.sesi=null; st.stack=[]; st.page='home'; render(); }
 render();
 </script>
 </body>
