@@ -160,7 +160,7 @@
     const b = $('#banner');
     if (st.user && st.user.role === 'Tester') {
       b.hidden = false; b.className = 'banner tester';
-      b.textContent = 'Mode tester: data masuk ke sheet terpisah (Sesi Uji, Temuan Uji), tidak tercampur data audit asli.';
+      b.textContent = 'Mode tester: temuan dan Menu Ketua memakai sheet uji terpisah (tab oranye), tidak mengubah data audit asli.';
     } else b.hidden = true;
   }
 
@@ -267,7 +267,7 @@
         <p class="muted" style="margin:8px 0 0">Poin = 100 − (jumlah temuan bulan ini × 0,5). Diperbarui ${esc(new Date(dash.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>`
         : '<p class="muted" style="margin:0">Memuat…</p>'}</div>
       ${riwayat.length ? `<div class="card"><h2>Riwayat sesi di HP ini</h2><ul class="list">${rows.join('')}</ul><p class="muted" style="margin:8px 0 0">Sesi selesai disimpan ${KEEP_DAYS} hari; temuannya masih bisa diedit atau dihapus.</p></div>` : ''}
-      ${st.user.role === 'Ketua' ? `<div class="card menu"><h2>Menu Ketua</h2>
+      ${isKetuaMenu() ? `<div class="card menu"><h2>Menu Ketua${uji() ? ' <span class="muted">(data uji)</span>' : ''}</h2>
         <button data-go="adminAuditor">Auditor <span>›</span></button>
         <button data-go="adminArea">Area &amp; PIC <span>›</span></button>
         <button data-go="adminStandar">Standar 35 scope <span>›</span></button></div>` : ''}`;
@@ -510,7 +510,10 @@
     };
   };
 
-  /* ---------- Menu Ketua ---------- */
+  /* ---------- Menu Ketua (tester: versi uji, data di sheet salinan) ---------- */
+  const uji = () => !!(st.user && st.user.role === 'Tester');
+  const isKetuaMenu = () => !!(st.user && (st.user.role === 'Ketua' || uji()));
+  const ujiNote = () => uji() ? '<div class="qbar wait"><span>Data uji: perubahan di sini hanya masuk ke sheet <b>… Uji</b>, tidak mengubah data asli.</span></div>' : '';
   async function loadAdmin(force) {
     if (!st.admin || force) st.admin = await api('adminData');
     return st.admin;
@@ -518,30 +521,30 @@
   const adminErr = (e) => `<div class="card"><p class="msg err">${esc(e.message)}</p></div>`;
 
   pages.adminAuditor = async () => {
-    setTop('Auditor'); setFab('+ Tambah auditor', () => go('adminForm', { type: 'auditor' }));
+    setTop('Auditor', uji() ? 'data uji' : ''); setFab('+ Tambah auditor', () => go('adminForm', { type: 'auditor' }));
     try {
       const a = await loadAdmin(true);
-      return `<div class="card"><ul class="list">${a.auditors.map((x) => `<li><button class="item plain" data-edit="${esc(x.email)}"><span><b>${esc(x.nama || x.email)}</b><span class="muted">${esc(x.email)}</span></span><span class="muted">${esc(x.peran)}${x.aktif ? '' : ' (nonaktif)'}</span></button></li>`).join('')}</ul></div>
-        <p class="muted">Gmail auditor baru juga harus ditambahkan di Google Auth Platform → Audience → Test users, selama aplikasi masih berstatus Testing.</p>`;
+      return `${ujiNote()}<div class="card"><ul class="list">${a.auditors.map((x) => `<li><button class="item plain" data-edit="${esc(x.email)}"><span><b>${esc(x.nama || x.email)}</b><span class="muted">${esc(x.email)}</span></span><span class="muted">${esc(x.peran)}${x.aktif ? '' : ' (nonaktif)'}</span></button></li>`).join('')}</ul></div>
+        <p class="muted">${uji() ? 'Simulasi: auditor yang ditambahkan di sini TIDAK mendapat hak login.' : 'Gmail auditor baru juga harus ditambahkan di Google Auth Platform → Audience → Test users, selama aplikasi masih berstatus Testing.'}</p>`;
     } catch (e) { return adminErr(e); }
   };
   afterRender.adminAuditor = () => document.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => go('adminForm', { type: 'auditor', key: b.dataset.edit }); });
 
   pages.adminArea = async () => {
-    setTop('Area & PIC'); setFab('+ Tambah area', () => go('adminForm', { type: 'area' }));
+    setTop('Area & PIC', uji() ? 'data uji' : ''); setFab('+ Tambah area', () => go('adminForm', { type: 'area' }));
     try {
       const a = await loadAdmin(true);
-      return `<div class="card"><ul class="list">${a.areas.map((x) => `<li><button class="item plain" data-edit="${esc(x.nama)}"><span><b>${esc(x.nama)}</b><span class="muted">PIC: ${esc(x.pic || '—')}</span></span><span class="muted">${x.aktif ? '' : 'nonaktif'} ›</span></button></li>`).join('')}</ul></div>`;
+      return `${ujiNote()}<div class="card"><ul class="list">${a.areas.map((x) => `<li><button class="item plain" data-edit="${esc(x.nama)}"><span><b>${esc(x.nama)}</b><span class="muted">PIC: ${esc(x.pic || '—')}</span></span><span class="muted">${x.aktif ? '' : 'nonaktif'} ›</span></button></li>`).join('')}</ul></div>`;
     } catch (e) { return adminErr(e); }
   };
   afterRender.adminArea = () => document.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => go('adminForm', { type: 'area', key: b.dataset.edit }); });
 
   pages.adminStandar = async () => {
-    setTop('Standar scope'); setFab(null);
+    setTop('Standar scope', uji() ? 'data uji' : ''); setFab(null);
     try {
       const a = await loadAdmin(true);
       const c = (k) => a.standar.filter((s) => s.aktif && s.kategori === k).length;
-      return `<div class="card"><div class="kpi"><div><b>${a.standar.filter((s) => s.aktif).length}</b><span>scope aktif</span></div><div><b>${c('Minor')}/${c('Major')}/${c('Serius')}/${c('Kritis')}</b><span>Minor/Major/Serius/Kritis</span></div></div></div>
+      return `${ujiNote()}<div class="card"><div class="kpi"><div><b>${a.standar.filter((s) => s.aktif).length}</b><span>scope aktif</span></div><div><b>${c('Minor')}/${c('Major')}/${c('Serius')}/${c('Kritis')}</b><span>Minor/Major/Serius/Kritis</span></div></div></div>
         <div class="card" style="padding:4px 10px">${a.standar.map((s) => `<button class="sc ${s.aktif ? '' : 'off'}" data-edit="${esc(s.id)}"><span>${esc(s.scope)}<br><span class="muted">${esc(s.id)} · ${esc(s.kelompok)}${s.aktif ? '' : ' · nonaktif'}</span></span><span class="badge k-${s.kategori}">${s.kategori}</span></button>`).join('')}</div>
         <p class="muted">Perubahan berlaku untuk temuan baru. Temuan lama tetap menyimpan kategori saat dicatat.</p>`;
     } catch (e) { return adminErr(e); }

@@ -20,6 +20,7 @@ Yang dilakukan `setup` saat upgrade:
 | `Standar` | Baru, berisi 35 scope dari `Standard_5R_dan_GMP.xlsx`. |
 | `Log` | Baru, mencatat edit/hapus temuan dan perubahan data oleh Ketua. |
 | `Sesi Uji`, `Temuan Uji` (tab oranye) | Baru, untuk tester. |
+| `Area Uji`, `Standar Uji`, `Auditor Uji` (tab oranye) | Baru, untuk Menu Ketua versi uji. Area & Standar disalin dari data asli saat dibuat. |
 | `Auditor`, `Area` | Tetap, isinya tidak diubah. |
 
 ## B. Isi data master dari aplikasi
@@ -45,6 +46,15 @@ Login sebagai Ketua → **Menu Ketua**:
 | 10 | **Tutup sesi** | Ringkasan per kategori GMP & aspek 5R, poin area; sesi pindah ke *Riwayat sesi di HP ini* |
 | 11 | Centang **Upload hanya saat Wi-Fi**, pakai data seluler | Status "menunggu Wi-Fi"; terkirim saat tersambung Wi-Fi (atau tekan *Upload sekarang*) |
 | 12 | Login sebagai tester | Data masuk ke **Sesi Uji / Temuan Uji** |
+
+## D. Tester: Menu Ketua versi uji
+
+Tester masuk **hanya dengan nama + kode tester** (tanpa Gmail) dan mendapat Menu Ketua yang sama dengan Ketua, tetapi:
+
+- Semua perubahan Auditor / Area & PIC / Standar masuk ke sheet **Auditor Uji, Area Uji, Standar Uji** (tab oranye). Data asli tidak berubah.
+- Audit oleh tester memakai Area Uji & Standar Uji, jadi hasil perubahan langsung bisa dicoba. Temuannya ke **Sesi Uji / Temuan Uji**.
+- Menambah auditor di Auditor Uji **tidak memberi hak login** apa pun.
+- **Menyamakan data uji dengan data asli** (mis. setelah Ketua menambah area sungguhan): hapus sheet **Area Uji** dan/atau **Standar Uji**; saat tester login berikutnya, sheet itu dibuat ulang dari data asli terbaru.
 
 ## Catatan
 

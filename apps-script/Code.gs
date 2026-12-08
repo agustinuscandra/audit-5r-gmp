@@ -11,7 +11,8 @@
 
 const SH = {
   SESI: 'Sesi', TEMUAN: 'Temuan', AUDITOR: 'Auditor', AREA: 'Area', STANDAR: 'Standar', LOG: 'Log',
-  SESI_UJI: 'Sesi Uji', TEMUAN_UJI: 'Temuan Uji'
+  SESI_UJI: 'Sesi Uji', TEMUAN_UJI: 'Temuan Uji',
+  AUDITOR_UJI: 'Auditor Uji', AREA_UJI: 'Area Uji', STANDAR_UJI: 'Standar Uji'
 };
 const KATEGORI = ['Minor', 'Major', 'Serius', 'Kritis'];
 const ASPEK_5R = ['Ringkas', 'Rapi', 'Resik', 'Rawat', 'Rajin'];
@@ -87,6 +88,7 @@ function setup() {
   ensureSheet_(ss, SH.LOG, HEADER.LOG);
   ensureSheet_(ss, SH.SESI_UJI, HEADER.SESI, tabUji_);
   ensureSheet_(ss, SH.TEMUAN_UJI, HEADER.TEMUAN, function (sh) { formatTemuan_(sh); tabUji_(sh); });
+  ensureUjiMaster_(ss);
 
   ['Sheet1', 'Lembar1'].forEach(function (n) {
     const s = ss.getSheetByName(n);
@@ -117,6 +119,30 @@ function formatTemuan_(sh) {
 
 function tabUji_(sh) { sh.setTabColor('#d08a00'); }
 
+/**
+ * Data master versi uji untuk tester (Menu Ketua versi uji).
+ * Area Uji & Standar Uji disalin dari data asli saat pertama dibuat; Auditor Uji hanya simulasi
+ * dan TIDAK memberi hak login (login tetap dari sheet Auditor asli).
+ */
+function ensureUjiMaster_(ss) {
+  const copy = function (src, dst, header) {
+    if (ss.getSheetByName(dst)) return;
+    ensureSheet_(ss, dst, header, function (sh) {
+      tabUji_(sh);
+      const from = ss.getSheetByName(src);
+      const rows = from ? from.getDataRange().getValues().slice(1).filter(function (r) { return r[0]; }) : [];
+      if (rows.length) sh.getRange(2, 1, rows.length, header.length).setValues(rows.map(function (r) { return r.slice(0, header.length); }));
+    });
+  };
+  copy(SH.AREA, SH.AREA_UJI, HEADER.AREA);
+  copy(SH.STANDAR, SH.STANDAR_UJI, HEADER.STANDAR);
+  ensureSheet_(ss, SH.AUDITOR_UJI, HEADER.AUDITOR, function (sh) {
+    tabUji_(sh);
+    sh.appendRow(['contoh.auditor@gmail.com', 'Contoh Auditor (simulasi)', 'Auditor', 'Ya']);
+    sh.getRange(1, 1).setNote('Simulasi untuk tester. Mengisi sheet ini TIDAK memberi hak login.');
+  });
+}
+
 /* ================================================================== */
 /* WEB APP                                                             */
 /* ================================================================== */
@@ -133,13 +159,15 @@ function doPost(e) {
     const d = req.data || {};
     let result;
     switch (req.action) {
-      case 'whoami': result = { user: user, master: readMaster_(false) }; break;
+      case 'whoami':
+        if (user.tester) withLock_(function () { ensureUjiMaster_(ss_()); });
+        result = { user: user, master: readMaster_(false, user) }; break;
       case 'dashboard': result = dashboard_(user, d); break;
       case 'sesiStart': result = sesiStart_(user, d); break;
       case 'sesiClose': result = sesiClose_(user, d); break;
       case 'temuanSave': result = temuanSave_(user, d); break;
       case 'temuanDelete': result = temuanDelete_(user, d); break;
-      case 'adminData': requireKetua_(user); result = adminData_(); break;
+      case 'adminData': requireKetua_(user); result = adminData_(user); break;
       case 'adminSave': requireKetua_(user); result = adminSave_(user, d); break;
       default: throw new Error('Aksi tidak dikenal: ' + req.action + '. Pastikan backend sudah di-deploy versi terbaru.');
     }
@@ -191,6 +219,7 @@ function authenticate_(idToken) {
 }
 
 function requireKetua_(user) {
+  if (user.tester) return withLock_(function () { ensureUjiMaster_(ss_()); });   // tester: Menu Ketua versi uji
   if (user.role !== 'Ketua') throw new Error('Menu ini khusus Ketua Auditor.');
 }
 
@@ -258,10 +287,16 @@ function fmt_(d, p) { return Utilities.formatDate(d, Session.getScriptTimeZone()
 function bulanText_(d) { return "'" + fmt_(d, 'yyyy-MM'); }
 function bulanOf_(v) { return v instanceof Date ? fmt_(v, 'yyyy-MM') : String(v).replace(/^'/, ''); }
 
-function readMaster_(all) {
-  const areas = values_(SH.AREA).filter(function (r) { return r[0] && (all || isYa_(r[2])); })
+/** Nama sheet master sesuai pengguna: tester memakai versi uji. */
+function mSheet_(user, name) {
+  if (!user || !user.tester) return name;
+  return { Auditor: SH.AUDITOR_UJI, Area: SH.AREA_UJI, Standar: SH.STANDAR_UJI }[name] || name;
+}
+
+function readMaster_(all, user) {
+  const areas = values_(mSheet_(user, SH.AREA)).filter(function (r) { return r[0] && (all || isYa_(r[2])); })
     .map(function (r) { return { nama: String(r[0]), pic: String(r[1] || ''), aktif: isYa_(r[2]) }; });
-  const standar = values_(SH.STANDAR).filter(function (r) { return r[0] && (all || isYa_(r[6])); })
+  const standar = values_(mSheet_(user, SH.STANDAR)).filter(function (r) { return r[0] && (all || isYa_(r[6])); })
     .map(function (r) {
       return { id: String(r[0]), kelompok: String(r[1]), no: r[2], scope: String(r[3]),
         kriteria: String(r[4] || ''), kategori: String(r[5]), aktif: isYa_(r[6]) };
@@ -303,7 +338,7 @@ function kode_(prefix, t) {
 
 function sesiStart_(user, d) {
   if (!d.uid || !d.area) throw new Error('Data sesi belum lengkap.');
-  const area = readMaster_(true).areas.find(function (a) { return a.nama === d.area; });
+  const area = readMaster_(true, user).areas.find(function (a) { return a.nama === d.area; });
   if (!area) throw new Error('Area tidak dikenal: ' + d.area);
   return withLock_(function () {
     const sh = sesiSheet_(user);
@@ -353,7 +388,7 @@ function temuanSave_(user, d) {
   if (KATEGORI.indexOf(d.kategori) < 0) throw new Error('Kategori tidak valid.');
   const photos = (d.photos || []).slice(0, MAX_FOTO);
   if (!photos.length) throw new Error('Minimal 1 foto.');
-  const sc = readMaster_(true).standar.find(function (s) { return s.id === d.scopeId; });
+  const sc = readMaster_(true, user).standar.find(function (s) { return s.id === d.scopeId; });
   if (!sc) throw new Error('Scope tidak dikenal: ' + d.scopeId);
 
   return withLock_(function () {
@@ -466,7 +501,7 @@ function dashboard_(user, d) {
       count[a] = (count[a] || 0) + 1;
     });
   }
-  const areas = readMaster_(false).areas.map(function (a) {
+  const areas = readMaster_(false, user).areas.map(function (a) {
     const n = count[a.nama] || 0;
     return { nama: a.nama, pic: a.pic, temuan: n, poin: 100 - n * POIN_PER_TEMUAN };
   });
@@ -477,12 +512,12 @@ function dashboard_(user, d) {
 /* MENU KETUA                                                          */
 /* ================================================================== */
 
-function adminData_() {
-  const auditors = values_(SH.AUDITOR).filter(function (r) { return r[0]; }).map(function (r) {
+function adminData_(user) {
+  const auditors = values_(mSheet_(user, SH.AUDITOR)).filter(function (r) { return r[0]; }).map(function (r) {
     return { email: String(r[0]).trim(), nama: String(r[1] || ''), peran: String(r[2] || 'Auditor'), aktif: isYa_(r[3]) };
   });
-  const m = readMaster_(true);
-  return { auditors: auditors, areas: m.areas, standar: m.standar };
+  const m = readMaster_(true, user);
+  return { uji: !!user.tester, auditors: auditors, areas: m.areas, standar: m.standar };
 }
 
 /** d.type: 'auditor' | 'area' | 'standar'; d.key: kunci lama (kosong = data baru); d.v: isian. */
@@ -497,19 +532,19 @@ function adminSave_(user, d) {
       if (d.key && String(d.key).toLowerCase() === user.email && (email !== user.email || !v.aktif || v.peran !== 'Ketua')) {
         throw new Error('Akun Anda sendiri tidak bisa diubah email, peran, atau status aktifnya.');
       }
-      upsert_(SH.AUDITOR, d.key, [email, String(v.nama || '').trim(), v.peran, ya(v.aktif)],
+      upsert_(mSheet_(user, SH.AUDITOR), d.key, [email, String(v.nama || '').trim(), v.peran, ya(v.aktif)],
         function (k) { return String(k).trim().toLowerCase(); });
     } else if (d.type === 'area') {
       const nama = String(v.nama || '').trim();
       if (!nama) throw new Error('Nama area wajib diisi.');
       if (d.key && d.key !== nama) throw new Error('Nama area tidak bisa diganti karena dipakai di data temuan. Nonaktifkan lalu buat area baru.');
-      upsert_(SH.AREA, d.key, [nama, String(v.pic || '').trim(), ya(v.aktif)],
+      upsert_(mSheet_(user, SH.AREA), d.key, [nama, String(v.pic || '').trim(), ya(v.aktif)],
         function (k) { return String(k).trim(); });
     } else if (d.type === 'standar') {
       if (KATEGORI.indexOf(v.kategori) < 0) throw new Error('Kategori tidak valid.');
       const scope = String(v.scope || '').trim();
       if (!scope) throw new Error('Nama scope wajib diisi.');
-      const sh = sheet_(SH.STANDAR);
+      const sh = sheet_(mSheet_(user, SH.STANDAR));
       const row = findRow_(sh, 1, d.key);
       if (!row) throw new Error('Scope tidak ditemukan.');
       sh.getRange(row, 4, 1, 4).setValues([[scope, String(v.kriteria || ''), v.kategori, ya(v.aktif)]]);
@@ -517,7 +552,7 @@ function adminSave_(user, d) {
       throw new Error('Jenis data tidak dikenal.');
     }
     log_(user, 'Ubah ' + d.type, d.key || '(baru)', JSON.stringify(v).slice(0, 400));
-    return adminData_();
+    return adminData_(user);
   });
 }
 
