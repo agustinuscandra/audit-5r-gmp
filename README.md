@@ -2,7 +2,7 @@
 
 Aplikasi lapangan untuk audit 5R dan GMP: auditor memotret temuan di HP, memilih area, scope, aspek dan kategori, lalu data serta foto langsung masuk ke Google Sheet dan Google Drive. Ini menggantikan pengkategorian foto manual ke Excel.
 
-**Status: Tahap 1 (aplikasi audit lapangan) dan Tahap 2 (laporan Excel) selesai dan lolos uji. Tahap 3 (penilaian kedua) sudah dibuat, menunggu uji di HP.** Panduan: [docs/TAHAP-1-SETUP.md](docs/TAHAP-1-SETUP.md), [docs/TAHAP-2-SETUP.md](docs/TAHAP-2-SETUP.md), [docs/TAHAP-3-SETUP.md](docs/TAHAP-3-SETUP.md). Rencana: [docs/RENCANA.md](docs/RENCANA.md).
+**Status: Tahap 1 (aplikasi audit lapangan), Tahap 2 (laporan Excel), dan Tahap 3 (penilaian kedua) selesai dan lolos uji.** Berikutnya: rancangan Tahap 4 (dashboard). Panduan: [docs/TAHAP-1-SETUP.md](docs/TAHAP-1-SETUP.md), [docs/TAHAP-2-SETUP.md](docs/TAHAP-2-SETUP.md), [docs/TAHAP-3-SETUP.md](docs/TAHAP-3-SETUP.md). Rencana: [docs/RENCANA.md](docs/RENCANA.md).
 
 ## Isi repo
 
