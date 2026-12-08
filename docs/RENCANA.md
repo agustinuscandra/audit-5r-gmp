@@ -59,3 +59,10 @@ Setiap tahap baru dimulai setelah rancangannya dibahas dan disetujui.
 - Poin Akhir tampil setelah semua temuan dinilai; temuan yang diperpanjang dihitung Not Done (sementara) sampai dinilai ulang.
 - Hasil penilaian kedua masuk ke laporan bulan yang sama (bukan laporan terpisah).
 - Penilaian bisa dilakukan tanpa sinyal setelah periodenya dibuka sekali saat online.
+
+## Keputusan Tahap 4 (dashboard)
+
+- Untuk sementara hanya auditor yang melihat dashboard, di dalam aplikasi.
+- Isi: peringkat area per bulan (Poin Awal, Poin Akhir, predikat), tren poin, temuan per tingkat dan aspek 5R, scope paling sering, temuan Open / lewat batas / diperpanjang, % Done per area.
+- Rentang: 6 bulan terakhir. Bisa diunduh sebagai rekap Excel (7 sheet), salinan di folder Drive "Laporan".
+- Di laptop/PC dashboard tampil versi web (lebar) dengan 4 angka ringkas; di HP tampil versi HP.

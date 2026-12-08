@@ -1,4 +1,4 @@
-/* Audit 5R & GMP — aplikasi lapangan, Tahap 1–3 */
+/* Audit 5R & GMP — aplikasi lapangan, Tahap 1–4 */
 (function () {
   'use strict';
 
@@ -202,6 +202,7 @@
 
   async function render() {
     const page = st.page;
+    document.body.classList.toggle('wide', page === 'dashboard' && window.innerWidth >= 1000);
     const html = await pages[page](st.params);
     if (page !== st.page) return;   // pindah halaman saat menunggu
     $('#view').innerHTML = html;
@@ -273,6 +274,7 @@
         <p class="muted" style="margin:8px 0 0">Poin = 100 − (jumlah temuan bulan ini × 0,5). Predikat turun 1 tingkat bila ada temuan Kritis. Diperbarui ${esc(new Date(dash.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}.</p>`
         : '<p class="muted" style="margin:0">Memuat…</p>'}</div>
       ${await pkHomeCard()}
+      <div class="card"><h2>Dashboard</h2><p>Peringkat area, tren poin 6 bulan, dan temuan yang belum selesai.</p><button class="btn" data-go="dashboard">Buka dashboard</button></div>
       <div class="card"><h2>Laporan bulanan</h2><p>Laporan resmi Excel per area per bulan, untuk manajemen.</p><button class="btn" data-go="laporan">Buat laporan</button></div>
       ${riwayat.length ? `<div class="card"><h2>Riwayat sesi di HP ini</h2><ul class="list">${rows.join('')}</ul><p class="muted" style="margin:8px 0 0">Sesi selesai disimpan ${KEEP_DAYS} hari; temuannya masih bisa diedit atau dihapus.</p></div>` : ''}
       ${isKetuaMenu() ? `<div class="card menu"><h2>Menu Ketua${uji() ? ' <span class="muted">(data uji)</span>' : ''}</h2>
@@ -573,17 +575,21 @@
     $('#lapBtn').onclick = () => unduhLaporan(p);
     lapPreview(p);
   };
+  /** File .xlsx dari server (base64) -> unduhan di perangkat. */
+  function unduhB64(r) {
+    const bin = atob(r.b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = r.nama; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  }
   async function unduhLaporan(p) {
     const btn = $('#lapBtn');
     btn.disabled = true; msg('lapMsg', 'Menyusun laporan di Google… (±10–60 detik, jangan tutup aplikasi)');
     try {
       const r = await api('laporanBuat', { area: p.area, bulan: p.bulan });
-      const bin = atob(r.b64), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      const a = document.createElement('a');
-      a.href = url; a.download = r.nama; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      unduhB64(r);
       msg('lapMsg', `✓ ${r.nama} terunduh. Salinannya ada di folder Drive ${uji() ? 'Laporan Uji' : 'Laporan'}.`, 'ok');
     } catch (e) {
       if (e.auth) return toLogin(e.message);
@@ -592,6 +598,221 @@
       if ($('#lapBtn')) $('#lapBtn').disabled = false;
     }
   }
+
+  /* ---------- Dashboard 6 bulan (Tahap 4) ---------- */
+  const DB_WARNA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+  const TK = ['Kritis', 'Serius', 'Major', 'Minor'];
+  const bulanPendek = (b) => BULAN_ID[Number(b.slice(5, 7)) - 1].slice(0, 3);
+  const isWide = () => window.innerWidth >= 1000;
+  const predOf = (poin, kritis) => { let i = poin >= 95 ? 0 : poin >= 90 ? 1 : poin >= 85 ? 2 : 3; if (kritis) i = Math.min(3, i + 1); return PREDIKAT[i]; };
+  const dbKey = () => 'dbd|' + owner();
+  const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+
+  function dbUrut(x, i) {
+    const v = (a) => { const p = x.per[a]; return p.akhir[i] != null ? p.akhir[i] : p.awal[i]; };
+    return x.areas.slice().sort((a, b) => {
+      const va = v(a), vb = v(b);
+      if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
+      return vb - va || x.per[a].k[i] - x.per[b].k[i] || x.areas.indexOf(a) - x.areas.indexOf(b);
+    });
+  }
+
+  /** Grafik garis poin per area: satu sumbu, garis 2px, titik 8px, nama area di ujung garis. */
+  function dbTren(x, mode, wide) {
+    const A = x.areas, W = wide ? 640 : 340, H = wide ? 250 : 190, L = 34, Rr = wide ? 140 : 100, T = 10, B = 24;
+    const val = (a, i) => x.per[a][mode][i];
+    const all = A.flatMap((a) => x.bulan.map((_, i) => val(a, i))).filter((v) => v != null);
+    const min = all.length ? Math.min(...all) : 100;
+    const step = min < 76 ? 10 : 4, y0 = Math.min(100 - 3 * step, Math.floor(min / step) * step), y1 = 100;
+    const X = (i) => L + i * (W - L - Rr) / (x.bulan.length - 1), Y = (v) => T + (y1 - v) / (y1 - y0) * (H - T - B);
+    let g = '';
+    for (let v = y0; v <= y1; v += step) g += `<line x1="${L}" x2="${W - Rr + 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6ebf0"/><text x="${L - 6}" y="${Y(v) + 4}" font-size="10" text-anchor="end" fill="#5d6b7a">${v}</text>`;
+    x.bulan.forEach((b, i) => { g += `<text x="${X(i)}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#5d6b7a">${bulanPendek(b)}</text>`; });
+    const ends = [];
+    A.forEach((a, j) => {
+      const c = DB_WARNA[j] || '#8a96a3';
+      let seg = [];
+      const flush = () => { if (seg.length > 1) g += `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${seg.join(' ')}"/>`; seg = []; };
+      x.bulan.forEach((_, i) => { const v = val(a, i); if (v == null) flush(); else seg.push(X(i) + ',' + Y(v)); });
+      flush();
+      let last = null;
+      x.bulan.forEach((b, i) => {
+        const v = val(a, i); if (v == null) return;
+        last = { x: X(i), y: Y(v) };
+        g += `<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"><title>${esc(a)} · ${bulanLabel(b)}: ${fmtPoin(v)}</title></circle>`;
+      });
+      if (last) ends.push({ a, c, y: last.y });
+    });
+    ends.sort((p, q) => p.y - q.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 12) ends[i].y = ends[i - 1].y + 12;
+    ends.forEach((e) => { g += `<rect x="${W - Rr + 18}" y="${e.y - 3}" width="7" height="7" rx="2" fill="${e.c}"/><text x="${W - Rr + 29}" y="${e.y + 4}" font-size="10" fill="#1b2430">${esc(wide ? e.a : e.a.replace(/^Gudang /, 'Gd. '))}</text>`; });
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tren ${mode === 'awal' ? 'Poin Awal' : 'Poin Akhir'} per area">${g}</svg>
+      <div class="legend">${A.map((a, j) => `<span><i style="background:${DB_WARNA[j] || '#8a96a3'}"></i>${esc(a)}</span>`).join('')}</div>`;
+  }
+
+  function dbTingkat(x, sel, wide) {
+    const tk = x.bulan.map((_, i) => TK.map((k, j) => sum(sel.map((a) => x.per[a].tk[i][j]))));
+    const mx = Math.max(1, ...tk.map(sum)), bh = wide ? 170 : 120, stepX = wide ? 70 : 50, bw = wide ? 40 : 30;
+    const KC = TK.map((k) => `var(--${k})`);
+    let s = '';
+    tk.forEach((r, i) => {
+      let y = bh + 10;
+      r.forEach((v, j) => {
+        if (!v) return;
+        const h = v / mx * bh; y -= h;
+        s += `<rect x="${30 + i * stepX}" y="${y + 1}" width="${bw}" height="${Math.max(h - 2, 1)}" fill="${KC[j]}"><title>${bulanLabel(x.bulan[i])} · ${TK[j]}: ${v}</title></rect>`;
+      });
+      const cx = 30 + bw / 2 + i * stepX;
+      s += `<text x="${cx}" y="${bh + 26}" font-size="10" text-anchor="middle" fill="#5d6b7a">${bulanPendek(x.bulan[i])}</text><text x="${cx}" y="${y - 3}" font-size="10" text-anchor="middle" fill="#1b2430">${sum(r)}</text>`;
+    });
+    return `<svg viewBox="0 0 ${60 + stepX * x.bulan.length} ${bh + 32}" width="100%" role="img" aria-label="Temuan per tingkat per bulan">${s}</svg>
+      <div class="legend">${TK.map((k, j) => `<span><i style="background:${KC[j]}"></i>${k}</span>`).join('')}</div>`;
+  }
+
+  const hbar = (label, v, max, cls) => `<div class="hbar${cls ? ' ' + cls : ''}"><span>${label}</span><span class="t" style="width:${max ? v / max * 100 : 0}%"></span><b>${v}</b></div>`;
+
+  pages.dashboard = async (p) => {
+    const x = await db.get('kv', dbKey());
+    setTop('Dashboard', x ? `${bulanLabel(x.bulan[0])} – ${bulanLabel(x.bulan[x.bulan.length - 1])}${uji() ? ' · data uji' : ''}` : '6 bulan terakhir'); setFab(null);
+    if (!x) return `<div class="card" id="dbStatus"><p class="muted" style="margin:0">${p.err ? esc(p.err) : 'Memuat data dashboard…'}</p></div>`;
+    const wide = isWide(), A = x.areas, N = x.bulan.length;
+    if (!A.length) return '<div class="card"><p style="margin:0">Belum ada area aktif.</p></div>';
+    if (p.b == null || p.b >= N) { p.b = N - 1; while (p.b > 0 && A.filter((a) => x.per[a].audit[p.b]).length * 2 < A.length) p.b--; }
+    p.mode = p.mode || 'awal';
+    if (!A.includes(p.area)) p.area = '';
+    const bi = p.b, sel = p.area ? [p.area] : A;
+    const dot = (a) => `<i class="dot" style="background:${DB_WARNA[A.indexOf(a)] || '#8a96a3'}"></i>`;
+    const segB = `<div class="seg" role="group" aria-label="Bulan">${x.bulan.map((b, i) => `<button type="button" data-db-b="${i}" class="${i === bi ? 'on' : ''}">${bulanPendek(b)}</button>`).join('')}</div>`;
+    const segM = `<div class="seg" role="group" aria-label="Tampilan tren">${[['awal', 'Poin Awal'], ['akhir', 'Poin Akhir'], ['tabel', 'Tabel']].map(([k, l]) => `<button type="button" data-db-mode="${k}" class="${(k === 'tabel' ? p.tabel : !p.tabel && p.mode === k) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const areaSel = `<select id="dbArea"><option value="">Semua area</option>${A.map((a) => `<option ${a === p.area ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
+    const bLabel = bulanLabel(x.bulan[bi]);
+
+    // Peringkat (selalu semua area)
+    const urut = dbUrut(x, bi);
+    const rank = wide
+      ? `<table class="dt"><thead><tr><th>#</th><th>Area</th><th class="r">Temuan</th><th class="r">Kritis</th><th class="r">Poin Awal</th><th>Predikat</th><th class="r">Poin Akhir</th><th>Predikat</th></tr></thead><tbody>${urut.map((a, i) => {
+          const q = x.per[a];
+          if (!q.audit[bi]) return `<tr><td>${i + 1}</td><td>${dot(a)}${esc(a)}</td><td colspan="6" class="muted">belum diaudit</td></tr>`;
+          return `<tr><td>${i + 1}</td><td>${dot(a)}${esc(a)}</td><td class="r">${q.n[bi]}</td><td class="r ${q.k[bi] ? 'late' : ''}">${q.k[bi]}</td><td class="r">${fmtPoin(q.awal[bi])}</td><td>${predBadge(q.predAwal[bi])}</td>
+            <td class="r">${q.akhir[bi] == null ? '—' : fmtPoin(q.akhir[bi])}</td><td>${q.akhir[bi] == null ? '<span class="muted">—</span>' : predBadge(q.predAkhir[bi]) + (q.final[bi] ? '' : ' <span class="muted">sementara</span>')}</td></tr>`;
+        }).join('')}</tbody></table>`
+      : `<table class="tbl rank">${urut.map((a, i) => {
+          const q = x.per[a];
+          return `<tr><td class="rk">${i + 1}</td><td>${dot(a)}${esc(a)}<div class="muted">${q.audit[bi] ? `Awal ${fmtPoin(q.awal[bi])} ${predBadge(q.predAwal[bi])}` : 'belum diaudit'}</div></td>
+            <td class="num">${q.akhir[bi] == null ? '<span class="muted" style="font-weight:400">Akhir —</span>' : `Akhir ${fmtPoin(q.akhir[bi])}<div>${predBadge(q.predAkhir[bi])}${q.final[bi] ? '' : ' <span class="muted" style="font-weight:400">sementara</span>'}</div>`}</td></tr>`;
+        }).join('')}</table>`;
+    const rankNote = '<p class="muted" style="margin:8px 0 0">Diurutkan dari Poin Akhir (bila penilaian kedua sudah ada), selain itu Poin Awal.</p>';
+
+    // Tren
+    const modeKey = p.mode === 'akhir' ? 'akhir' : 'awal';
+    const tren = p.tabel
+      ? ['awal', 'akhir'].map((m) => `<p style="margin:8px 0 4px"><b>${m === 'awal' ? 'Poin Awal' : 'Poin Akhir'}</b></p><div class="scroll-x"><table class="dt"><thead><tr><th></th>${x.bulan.map((b) => `<th class="r">${bulanPendek(b)}</th>`).join('')}</tr></thead><tbody>${A.map((a) => `<tr><td>${dot(a)}${esc(a)}</td>${x.bulan.map((_, i) => `<td class="r">${x.per[a][m][i] == null ? '—' : fmtPoin(x.per[a][m][i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')
+      : dbTren(x, modeKey, wide);
+    const trenNote = !p.tabel && modeKey === 'akhir' ? '<p class="muted" style="margin:6px 0 0">Titik kosong: Poin Akhir belum ada (masih ada temuan Open) atau area belum diaudit.</p>' : '';
+
+    // Aspek, scope
+    const asp = (x.aspek[A[0]] ? Object.keys(x.aspek[A[0]]) : []).map((s) => [s, sum(sel.map((a) => x.aspek[a][s]))]);
+    const aMax = Math.max(0, ...asp.map((q) => q[1]));
+    const aspek = asp.map(([s, v]) => hbar(s, v, aMax)).join('') + '<p class="muted" style="margin:6px 0 0">Total 6 bulan.</p>';
+    const top = x.scope.map((s) => ({ s, n: sum(sel.map((a) => s.per[a] || 0)) })).filter((q) => q.n).sort((a, b) => b.n - a.n || a.s.id.localeCompare(b.s.id)).slice(0, 5);
+    const scope = top.length ? top.map((q) => hbar(`${esc(q.s.scope)} <span class="badge k-${esc(q.s.kategori)} xs">${esc(q.s.kategori)}</span>`, q.n, top[0].n)).join('') : '<p class="muted" style="margin:0">Belum ada temuan.</p>';
+
+    // Belum selesai
+    const op = sel.reduce((s, a) => { const t = x.terbuka[a]; return [s[0] + t.open, s[1] + t.lewat, s[2] + t.ext]; }, [0, 0, 0]);
+    const tiles = `<div class="tiles"><div><b>${op[0]}</b><span>Open</span></div><div><b class="${op[1] ? 'late' : ''}">${op[1]}</b><span>lewat batas waktu</span></div><div><b>${op[2]}</b><span>diperpanjang</span></div></div>`;
+    const openTbl = `<table class="dt" style="margin-top:10px"><thead><tr><th>Area</th><th class="r">Open</th><th class="r">Lewat batas</th><th class="r">Diperpanjang</th></tr></thead><tbody>${sel.map((a) => { const t = x.terbuka[a]; return `<tr><td>${dot(a)}${esc(a)}</td><td class="r">${t.open}</td><td class="r ${t.lewat ? 'late' : ''}">${t.lewat}</td><td class="r">${t.ext}</td></tr>`; }).join('')}</tbody></table>`;
+
+    // Penyelesaian
+    const pen = sel.map((a) => {
+      const q = x.per[a]; let d = 0, n = 0;
+      const per = x.bulan.map((_, i) => { if (!q.final[i] || !q.n[i]) return null; d += q.done[i]; n += q.n[i]; return Math.round(q.done[i] / q.n[i] * 100); });
+      return { a, d, n, pct: n ? Math.round(d / n * 100) : null, per };
+    });
+    const penBars = pen.map((q) => `<div class="hbar pen"><span>${esc(q.a)}<br><span class="muted">${q.n ? `${q.d}/${q.n} temuan` : 'belum ada yang selesai dinilai'}</span></span><span class="t ok" style="width:${q.pct || 0}%"></span><b>${q.pct == null ? '—' : q.pct + '%'}</b></div>`).join('');
+    const penTbl = `<div class="scroll-x"><table class="dt" style="margin-top:10px"><thead><tr><th>Area</th>${x.bulan.map((b) => `<th class="r">${bulanPendek(b)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>${pen.map((q) => `<tr><td>${dot(q.a)}${esc(q.a)}</td>${q.per.map((v) => `<td class="r">${v == null ? '—' : v + '%'}</td>`).join('')}<td class="r"><b>${q.pct == null ? '—' : q.pct + '%'}</b></td></tr>`).join('')}</tbody></table></div>`;
+    const penNote = '<p class="muted" style="margin:6px 0 0">Hanya bulan yang penilaian keduanya sudah selesai (tidak ada Open / Diperpanjang).</p>';
+
+    const at = `Data per ${new Date(x.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}`;
+    const unduh = `<button type="button" id="dbUnduh" class="btn primary${wide ? ' sm' : ''}">Unduh rekap 6 bulan (.xlsx)</button>`;
+    const info = `<p id="dbMsg" class="msg" role="status"></p><p class="muted" id="dbAt" style="margin:0">${esc(at)}${p.offline ? ' · tidak ada koneksi, menampilkan data terakhir' : ''}</p>`;
+    const areaLabel = p.area || 'Semua area';
+
+    if (wide) {
+      const nTot = sum(sel.map((a) => x.per[a].n[bi])), nK = sum(sel.map((a) => x.per[a].k[bi]));
+      const aud = sel.filter((a) => x.per[a].audit[bi]), avg = aud.length ? sum(aud.map((a) => x.per[a].awal[bi])) / aud.length : null;
+      return `<div class="dash">
+        <div class="fbar"><label>Bulan</label>${segB}<label for="dbArea">Area</label>${areaSel}<span class="grow"></span>${unduh}</div>
+        <div class="kpi4">
+          <div class="card"><span>Temuan ${esc(bLabel)}</span><b>${nTot}</b><small>${nK} Kritis</small></div>
+          <div class="card"><span>Rata-rata Poin Awal ${esc(bulanPendek(x.bulan[bi]))}</span><b>${avg == null ? '—' : fmtPoin(avg)}</b><small>${avg == null ? 'belum ada audit' : predBadge(predOf(avg, 0))}</small></div>
+          <div class="card"><span>Belum selesai</span><b>${op[0] + op[2]}</b><small>${op[2]} diperpanjang</small></div>
+          <div class="card"><span>Lewat batas waktu</span><b class="${op[1] ? 'late' : ''}">${op[1]}</b><small><button type="button" class="link" data-go="pkList">Buka penilaian kedua</button></small></div>
+        </div>
+        <div class="card s6"><h2>Peringkat area · ${esc(bLabel)}</h2>${rank}${rankNote}</div>
+        <div class="card s6"><div class="ch"><h2>Tren poin 6 bulan</h2>${segM}</div>${tren}${trenNote}</div>
+        <div class="card s6"><h2>Temuan per tingkat · ${esc(areaLabel)}</h2>${dbTingkat(x, sel, true)}</div>
+        <div class="card s3"><h2>Aspek 5R</h2>${aspek}</div>
+        <div class="card s3"><h2>Scope paling sering</h2>${scope}</div>
+        <div class="card s5"><h2>Temuan belum selesai</h2>${tiles}${openTbl}</div>
+        <div class="card s7"><h2>Penyelesaian (% Done)</h2>${penBars}${penTbl}${penNote}</div>
+        <div class="s12">${info}</div></div>`;
+    }
+    return `<div class="card"><h2>1. Peringkat area</h2><div style="margin-bottom:8px">${segB}</div>${rank}${rankNote}</div>
+      <div class="card"><h2>2. Tren poin 6 bulan</h2><div style="margin-bottom:8px">${segM}</div>${tren}${trenNote}</div>
+      <label class="field" style="margin:0"><span>Area untuk kartu 3–6</span>${areaSel}</label>
+      <div class="card"><h2>3. Temuan per tingkat &amp; aspek 5R</h2>${dbTingkat(x, sel, false)}<div style="margin-top:12px">${aspek}</div></div>
+      <div class="card"><h2>4. Scope paling sering jadi temuan</h2>${scope}</div>
+      <div class="card"><h2>5. Temuan belum selesai</h2>${tiles}<button type="button" class="btn" style="margin-top:10px" data-go="pkList">Buka penilaian kedua</button></div>
+      <div class="card"><h2>6. Penyelesaian (% Done)</h2>${penBars}${penNote}</div>
+      ${unduh}${info}`;
+  };
+
+  let dbFetched = 0, dbBusy = false;
+  async function dbRefresh(p, force) {
+    if (dbBusy || (!force && Date.now() - dbFetched < 60000)) return;
+    dbBusy = true;
+    try {
+      const x = await api('dbData', { akhir: bulanIni() });
+      x.at = new Date().toISOString();
+      await db.put('kv', x, dbKey());
+      dbFetched = Date.now(); p.offline = false; p.err = '';
+    } catch (e) {
+      if (e.auth) { dbBusy = false; return toLogin(e.message); }
+      p.offline = !!e.offline;
+      p.err = e.offline ? 'Dashboard butuh internet. Belum ada data tersimpan di perangkat ini.' : e.message;
+    }
+    dbBusy = false;
+    if (st.page === 'dashboard') render();
+  }
+  afterRender.dashboard = (p) => {
+    bindCommon();
+    document.querySelectorAll('[data-db-b]').forEach((b) => { b.onclick = () => { p.b = Number(b.dataset.dbB); render(); }; });
+    document.querySelectorAll('[data-db-mode]').forEach((b) => {
+      b.onclick = () => { if (b.dataset.dbMode === 'tabel') p.tabel = !p.tabel; else { p.mode = b.dataset.dbMode; p.tabel = false; } render(); };
+    });
+    if ($('#dbArea')) $('#dbArea').onchange = () => { p.area = $('#dbArea').value; render(); };
+    if ($('#dbUnduh')) $('#dbUnduh').onclick = () => unduhRekap();
+    dbRefresh(p);
+  };
+  async function unduhRekap() {
+    const btn = $('#dbUnduh');
+    btn.disabled = true; msg('dbMsg', 'Menyusun rekap di Google… (±10–60 detik, jangan tutup aplikasi)');
+    try {
+      const r = await api('dbRekap', { akhir: bulanIni() });
+      unduhB64(r);
+      msg('dbMsg', `✓ ${r.nama} terunduh. Salinannya ada di folder Drive ${uji() ? 'Laporan Uji' : 'Laporan'}.`, 'ok');
+    } catch (e) {
+      if (e.auth) return toLogin(e.message);
+      msg('dbMsg', e.offline ? 'Tidak ada koneksi. Rekap butuh internet; coba lagi saat ada sinyal/Wi-Fi.' : e.message, 'err');
+    } finally {
+      if ($('#dbUnduh')) $('#dbUnduh').disabled = false;
+    }
+  }
+  let wasWide = isWide();
+  window.addEventListener('resize', () => {
+    clearTimeout(window._dbRz);
+    window._dbRz = setTimeout(() => { if (isWide() !== wasWide) { wasWide = isWide(); if (st.page === 'dashboard') render(); } }, 150);
+  });
 
   /* ---------- Penilaian kedua (Tahap 3) ---------- */
   const ymdToDate = (s) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
@@ -1057,7 +1278,7 @@
       req.onsuccess = () => {
         const c = req.result;
         if (!c) return;
-        if (/^pk[pf]\|/.test(String(c.key)) && c.value && c.value.at && c.value.at < lim) c.delete();
+        if (/^(pk[pf]|dbd)\|/.test(String(c.key)) && c.value && c.value.at && c.value.at < lim) c.delete();
         c.continue();
       };
       return null;

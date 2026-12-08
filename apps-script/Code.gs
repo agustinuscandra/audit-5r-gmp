@@ -1,14 +1,15 @@
 /**
- * Audit 5R & GMP — Backend Tahap 1–3 (audit lapangan, laporan Excel, penilaian kedua)
+ * Audit 5R & GMP — Backend Tahap 1–4 (audit lapangan, laporan Excel, penilaian kedua, dashboard)
  *
  * File di project Apps Script:
  *   Code.gs        (file ini)
  *   Standar.gs     (35 scope awal)
  *   Laporan.gs     (Tahap 2: laporan resmi .xlsx)
  *   Penilaian.gs   (Tahap 3: penilaian kedua)
+ *   Dashboard.gs   (Tahap 4: dashboard 6 bulan + rekap Excel)
  *   appsscript.json
  *
- * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md, TAHAP-2-SETUP.md, TAHAP-3-SETUP.md
+ * Cara pasang / upgrade: lihat docs/TAHAP-1-SETUP.md, TAHAP-2-SETUP.md, TAHAP-3-SETUP.md, TAHAP-4-SETUP.md
  */
 
 const SH = {
@@ -101,7 +102,7 @@ function setup() {
     if (s && ss.getSheets().length > 1) ss.deleteSheet(s);
   });
 
-  Logger.log('Selesai (Tahap 1–3).');
+  Logger.log('Selesai (Tahap 1–4).');
   Logger.log('Database : ' + ss.getUrl());
   Logger.log('Folder   : ' + folder.getUrl());
 }
@@ -158,7 +159,7 @@ function ensureUjiMaster_(ss) {
 /* ================================================================== */
 
 function doGet() {
-  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 3 });
+  return json_({ ok: true, app: 'audit-5r-gmp', tahap: 4 });
 }
 
 function doPost(e) {
@@ -183,6 +184,8 @@ function doPost(e) {
       case 'pkFoto': result = pkFoto_(user, d); break;
       case 'pkSimpan': result = pkSimpan_(user, d); break;
       case 'laporanBuat': result = laporanBuat_(user, d); break;
+      case 'dbData': result = dbData_(user, d); break;
+      case 'dbRekap': result = dbRekapBuat_(user, d); break;
       case 'adminData': requireKetua_(user); result = adminData_(user); break;
       case 'adminSave': requireKetua_(user); result = adminSave_(user, d); break;
       default: throw new Error('Aksi tidak dikenal: ' + req.action + '. Pastikan backend sudah di-deploy versi terbaru.');
