@@ -390,7 +390,7 @@
     return `<div class="card">
       <div class="field"><span>Foto (${d.photos.length}/${max})</span>
         <div class="photos">${photos}${d.photos.length < max ? '<button type="button" class="ph-add" id="addFoto">+ Foto</button>' : ''}</div>
-        <span class="muted" id="fotoInfo">Contoh: 1 foto jarak jauh + 1 foto close-up.</span></div>
+        ${fotoPeringatan(d.photos)}<span class="muted" id="fotoInfo">Contoh: 1 foto jarak jauh + 1 foto close-up. Tanggal &amp; jam foto tercetak otomatis.</span></div>
       <div class="field"><span>Scope</span><button type="button" class="picker" id="pickScope">${sc ? `<span>${esc(sc.scope)}<br><span class="muted">${esc(sc.kelompok)}</span></span>` : '<span class="ph">Pilih dari standar scope…</span>'}<span>›</span></button></div>
       ${sc ? `<div class="field"><span>Kriteria standar</span><div class="krit">${esc(sc.kriteria)}</div></div>` : ''}
       <div class="field"><span>Kategori GMP</span>${katBlock}</div>
@@ -421,15 +421,71 @@
     if (st.page === 'pkTemuan') pkKeep();
     if ($('#fotoInfo')) $('#fotoInfo').textContent = 'Mengompres foto…';
     try {
-      const ph = await compress(file);
-      target.photos.push({ id: uid(), dataUrl: ph.dataUrl, w: ph.width, h: ph.height, up: false });
+      const taken = await fotoWaktu(file);
+      const ph = await compress(file, taken);
+      target.photos.push({ id: uid(), dataUrl: ph.dataUrl, w: ph.width, h: ph.height, up: false, taken: taken.toISOString(), added: new Date().toISOString() });
       render();
     } catch (err) {
       if ($('#fotoInfo')) $('#fotoInfo').textContent = 'Foto tidak bisa dibaca. Coba potret ulang.';
     }
   };
 
-  async function compress(file) {
+  /** Waktu foto diambil: EXIF DateTimeOriginal, selain itu tanggal file, selain itu sekarang. */
+  async function fotoWaktu(file) {
+    try {
+      const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+      if (v.getUint16(0) === 0xFFD8) {
+        let o = 2;
+        while (o + 4 < v.byteLength) {
+          const m = v.getUint16(o), len = v.getUint16(o + 2);
+          if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {          // "Exif"
+            const t = o + 10, le = v.getUint16(t) === 0x4949;
+            const u16 = (x) => v.getUint16(x, le), u32 = (x) => v.getUint32(x, le);
+            const ascii = (ifd, tag) => {
+              const n = u16(t + ifd);
+              for (let i = 0; i < n; i++) {
+                const e = t + ifd + 2 + i * 12;
+                if (u16(e) !== tag) continue;
+                if (tag === 0x8769) return u32(e + 8);
+                const off = t + u32(e + 8); let str = '';
+                for (let k = 0; k < 19; k++) str += String.fromCharCode(v.getUint8(off + k));
+                return str;
+              }
+              return null;
+            };
+            const ifd0 = u32(t + 4), exif = ascii(ifd0, 0x8769);
+            const str = (exif && ascii(exif, 0x9003)) || ascii(ifd0, 0x0132);
+            const mm = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(str || '');
+            if (mm) { const d = new Date(+mm[1], +mm[2] - 1, +mm[3], +mm[4], +mm[5], +mm[6]); if (!isNaN(d) && d.getFullYear() > 2000) return d; }
+            break;
+          }
+          if ((m & 0xFF00) !== 0xFF00 || m === 0xFFDA) break;
+          o += 2 + len;
+        }
+      }
+    } catch (e) { /* tanpa EXIF */ }
+    if (file.lastModified && file.lastModified > Date.UTC(2000, 0, 1)) return new Date(file.lastModified);
+    return new Date();
+  }
+  const fmtCap = (d) => { const z = (n) => String(n).padStart(2, '0'); return `${z(d.getDate())}-${z(d.getMonth() + 1)}-${d.getFullYear()}  ${z(d.getHours())}:${z(d.getMinutes())}`; };
+  /** Cap tanggal & jam permanen di pojok kanan bawah. */
+  function capWaktu(ctx, w, h, d) {
+    const t = fmtCap(d), fs = Math.max(14, Math.round(Math.min(w, h) * 0.045));
+    ctx.font = `700 ${fs}px "Segoe UI", Roboto, Arial, sans-serif`;
+    const tw = ctx.measureText(t).width, pad = Math.round(fs * 0.45), m = Math.round(fs * 0.5);
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(w - tw - pad * 2 - m, h - fs - pad * 2 - m, tw + pad * 2, fs + pad * 2);
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
+    ctx.fillText(t, w - tw - pad - m, h - m - pad - fs / 2);
+  }
+  /** Peringatan untuk foto yang tanggal ambilnya bukan hari foto ditambahkan (mis. foto lama dari galeri). */
+  function fotoPeringatan(photos) {
+    const ymdL = (iso) => { const d = new Date(iso); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+    return photos.map((ph, i) => (ph.taken && ph.added && ymdL(ph.taken) !== ymdL(ph.added))
+      ? `<p class="fwarn">⚠ Foto ke-${i + 1} diambil <b>${esc(new Date(ph.taken).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }))}</b>, bukan hari ini. Tetap bisa dipakai; tanggal aslinya tercetak di foto.</p>` : '').join('');
+  }
+
+  async function compress(file, taken) {
     let src;
     try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {
       src = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = URL.createObjectURL(file); });
@@ -440,6 +496,7 @@
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(src, 0, 0, w, h);
     if (src.close) src.close();
+    capWaktu(ctx, w, h, taken || new Date());
     return { dataUrl: c.toDataURL('image/jpeg', JPEG_QUALITY), width: w, height: h };
   }
 
@@ -1124,7 +1181,7 @@
         ${d.status === 'Not Done' && !d.ulang ? `<label class="check boxed"><span>Perpanjang 30 hari<br><span class="muted">batas baru: ${fmtD(batasBaru)}</span></span><input id="pkExt" type="checkbox" ${d.perpanjang ? 'checked' : ''}></label>` : ''}
         ${d.status === 'Not Done' && d.ulang ? '<p class="muted" style="margin:10px 0 0">Perpanjangan hanya 1 kali. Not Done ini menjadi hasil akhir.</p>' : ''}
         <div class="field" style="margin-top:14px"><span>Foto sesudah perbaikan (opsional, ${d.photos.length}/4)</span>
-          <div class="photos">${after}${d.photos.length < 4 ? '<button type="button" class="ph-add" id="pkAddFoto">+ Foto</button>' : ''}</div>
+          <div class="photos">${after}${d.photos.length < 4 ? '<button type="button" class="ph-add" id="pkAddFoto">+ Foto</button>' : ''}</div>${fotoPeringatan(d.photos)}
           <span class="muted" id="fotoInfo"></span></div>
         <label class="field"><span>Catatan (opsional)</span><textarea id="pkCatatan" rows="2" maxlength="500" placeholder="mis. sudah diganti baru / menunggu kontraktor">${esc(d.catatan)}</textarea></label>
         <button type="button" class="btn primary" id="pkSave" ${d.status ? '' : 'disabled'}>Simpan penilaian</button>

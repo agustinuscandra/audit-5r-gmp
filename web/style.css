@@ -155,3 +155,4 @@ svg text { font-family: inherit; }
   .dash .ch h2 { margin: 0; } .dash .ch .seg { width: 300px; }
   .dash .hbar.pen { grid-template-columns: 200px minmax(0,1fr) 42px; }
 }
+.fwarn { margin: 8px 0 0; background: #fff4e5; border: 1px solid #f1c27d; color: #7a4b00; border-radius: 10px; padding: 9px 12px; font-size: 13px; line-height: 1.4; }

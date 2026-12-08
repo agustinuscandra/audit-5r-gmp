@@ -72,3 +72,10 @@ Setiap tahap baru dimulai setelah rancangannya dibahas dan disetujui.
 - Hanya Ketua (login Google, bukan tester) yang bisa: reset data uji dan reset sebelum dipakai sungguhan.
 - Reset data asli: seluruh Sheet dicadangkan dulu; foto dan laporan diarsipkan ke folder Cadangan (tidak dibuang); master (Auditor, Area, Standar, site) dan Log tetap.
 - Konfirmasi dengan mengetik RESET UJI / RESET DATA ASLI. HP dengan data dari sebelum reset otomatis membuangnya.
+
+## Keputusan cap waktu foto (GAP-01)
+
+- Tanggal & jam pengambilan dicetak permanen di pojok kanan bawah setiap foto temuan dan foto sesudah perbaikan (ikut ke Drive, Sheet, laporan).
+- Waktu diambil dari data foto (EXIF); bila tidak ada, dari tanggal file; selain itu saat foto ditambahkan.
+- Foto yang tanggalnya bukan hari foto ditambahkan (mis. foto lama dari galeri) hanya diberi peringatan, tidak ditolak.
+- Hanya aplikasi web yang berubah; backend Apps Script tidak perlu diperbarui. Foto lama tidak diberi cap.
