@@ -1,5 +1,6 @@
 import { Composition, Folder } from "remotion";
-import { AlurKerja, TOTAL } from "./AlurKerja";
+import { AlurKerja } from "./AlurKerja";
+import { DURASI_ADEGAN, TOTAL } from "./data";
 import { Intro } from "./scenes/Intro";
 import { LangkahScene } from "./scenes/LangkahScene";
 import { Outro } from "./scenes/Outro";
@@ -10,9 +11,9 @@ export const RemotionRoot: React.FC = () => (
   <>
     <Composition id="AlurKerja" component={AlurKerja} durationInFrames={TOTAL} {...V} />
     <Folder name="Adegan">
-      <Composition id="Pembuka" component={Intro} durationInFrames={90} {...V} />
+      <Composition id="Pembuka" component={Intro} durationInFrames={DURASI_ADEGAN[0]} {...V} />
       <Composition id="Langkah" component={LangkahScene} durationInFrames={135} defaultProps={{ index: 0 }} {...V} />
-      <Composition id="Penutup" component={Outro} durationInFrames={150} {...V} />
+      <Composition id="Penutup" component={Outro} durationInFrames={DURASI_ADEGAN[11]} {...V} />
     </Folder>
   </>
 );

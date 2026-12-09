@@ -28,4 +28,17 @@ export const WARNA = {
   aksen: "#f2a600",
 };
 
-export const DURASI = { intro: 90, langkah: 135, outro: 150, transisi: 12 };
+export const FPS = 30;
+export const TRANSISI = 12;
+
+// Detik mulai tiap kalimat di public/audio/vo.mp3 (hasil deteksi jeda):
+// pembuka, langkah 1–10, penutup. Adegan berganti 0,4 detik sebelum kalimatnya.
+export const VO_MULAI = [0, 5.94, 11.62, 16.52, 20.19, 25.2, 29.89, 34.12, 37.43, 41.97, 46.01, 50.49];
+export const VO_SELESAI = 57.39;
+export const TOTAL = Math.round((VO_SELESAI + 1.6) * FPS);
+
+const mulaiAdegan = VO_MULAI.map((d, i) => (i === 0 ? 0 : Math.round((d - 0.4) * FPS)));
+// Durasi tiap Sequence (sudah termasuk tumpang-tindih transisi).
+export const DURASI_ADEGAN = mulaiAdegan.map((m, i) =>
+  i < mulaiAdegan.length - 1 ? mulaiAdegan[i + 1] - m + TRANSISI : TOTAL - m,
+);

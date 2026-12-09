@@ -14,7 +14,8 @@ export const LangkahScene: React.FC<LangkahProps> = ({ index }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const l = LANGKAH[index];
-  const tekan = 78; // frame saat jari menekan tombol
+  const tekan = Math.round(durationInFrames * 0.6); // frame saat jari menekan tombol
+  const sorot = tekan - 38; // tombol mulai disorot
 
   // Geser layar (khusus dashboard)
   const gulirMaks = l.gulir ? (l.gulir - 844) * SKALA : 0;
@@ -84,8 +85,8 @@ export const LangkahScene: React.FC<LangkahProps> = ({ index }) => {
                 left: (l.tap.x - l.tap.w / 2) * SKALA - 8, top: (l.tap.y - l.tap.h / 2) * SKALA - 8,
                 width: l.tap.w * SKALA + 16, height: l.tap.h * SKALA + 16,
                 borderRadius: 24, border: `6px solid ${WARNA.aksen}`,
-                opacity: interpolate(frame, [40, 52, durationInFrames - 10, durationInFrames], [0, 1, 1, 0], clamp),
-                scale: interpolate(frame, [40, 52], [1.08, 1], { ...clamp, easing: ease }),
+                opacity: interpolate(frame, [sorot, sorot + 12, durationInFrames - 10, durationInFrames], [0, 1, 1, 0], clamp),
+                scale: interpolate(frame, [sorot, sorot + 12], [1.08, 1], { ...clamp, easing: ease }),
               }}
             />
             {/* Riak tekan */}
@@ -102,8 +103,8 @@ export const LangkahScene: React.FC<LangkahProps> = ({ index }) => {
               style={{
                 position: "absolute", left: l.tap.x * SKALA - 40, top: l.tap.y * SKALA - 40, width: 80, height: 80, borderRadius: 40,
                 background: "rgba(255,255,255,.55)", border: "4px solid #fff", boxShadow: "0 8px 24px rgba(0,0,0,.35)",
-                opacity: interpolate(frame, [56, 64, tekan + 26, tekan + 36], [0, 1, 1, 0], clamp),
-                translate: interpolate(frame, [56, 70], ["60px 160px", "0px 0px"], { ...clamp, easing: ease }),
+                opacity: interpolate(frame, [tekan - 22, tekan - 14, tekan + 20, tekan + 28], [0, 1, 1, 0], clamp),
+                translate: interpolate(frame, [tekan - 22, tekan - 8], ["60px 160px", "0px 0px"], { ...clamp, easing: ease }),
                 scale: interpolate(frame, [tekan - 6, tekan, tekan + 8], [1, 0.8, 1], clamp),
               }}
             />
